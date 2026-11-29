@@ -1,4 +1,7 @@
-"""Detect text-mode ``open()`` calls without an explicit encoding."""
+"""Detect text-mode ``open()`` calls without an explicit encoding.
+
+The rule identifies calls that can depend on the host's default encoding.
+"""
 
 import ast
 
@@ -51,7 +54,7 @@ def _has_explicit_encoding(node: ast.Call) -> bool:
 
 
 def _text_mode(node: ast.Call) -> bool | None:
-    """Return the static text-mode status, or ``None`` if it is indeterminate."""
+    """Return True for text, False for binary, or None for unknown mode."""
     mode_keywords = [keyword for keyword in node.keywords if keyword.arg == "mode"]
     if len(mode_keywords) > 1 or (len(node.args) >= 2 and mode_keywords):
         return None
@@ -73,12 +76,46 @@ def _text_mode(node: ast.Call) -> bool | None:
 
 
 def find_missing_encodings(source: str) -> list[tuple[int, str]]:
-    """Return text-mode ``open()`` calls lacking an explicit encoding.
+    """Find text-mode ``open()`` calls lacking an explicit encoding.
 
-    Each finding contains the call's one-based source line number and an
-    explanatory message. The Python source is parsed with :mod:`ast` and is
-    never executed. Calls with dynamic modes or unpacked arguments are skipped
-    because their behavior cannot be determined safely by this static rule.
+    Parameters
+    ----------
+    source : str
+        Python source code to parse.
+
+    Returns
+    -------
+    list of tuple
+        One ``(line_number, message)`` pair per match, in source order.
+        Line numbers start at one.
+
+    Raises
+    ------
+    SyntaxError
+        If the source cannot be parsed as Python.
+
+    Notes
+    -----
+    The detector parses the source without executing it and matches the
+    literal call name ``open``. An omitted mode means text mode. The rule
+    recognizes positional and keyword modes, and skips binary, invalid,
+    ambiguous, or computed modes.
+
+    A missing encoding or a literal ``None`` uses the default encoding.
+    This includes the fourth positional argument and the ``encoding`` keyword.
+    Any other supplied encoding expression counts as explicit. The check
+    requires a single file argument and skips unpacked arguments. Resolving
+    aliases, methods, or rebinding of ``open`` is outside its scope.
+
+    Examples
+    --------
+    >>> line, message = find_missing_encodings('open("notes.txt")')[0]
+    >>> line
+    1
+    >>> message.startswith("open() uses text mode")
+    True
+    >>> find_missing_encodings('open("image.png", "rb")')
+    []
     """
     tree = ast.parse(source)
     findings: list[tuple[int, int, str]] = []

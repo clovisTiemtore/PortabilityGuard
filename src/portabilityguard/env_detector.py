@@ -1,14 +1,44 @@
-"""Detect direct reads of platform-specific environment variables."""
+"""Detect direct reads of platform-specific environment variables.
+
+The rule inspects the source syntax independently of the host environment.
+"""
 
 import ast
 
 
 def find_platform_specific_env_vars(source: str) -> list[tuple[int, str]]:
-    """Return direct reads of Windows-specific environment variables in *source*.
+    """Find direct reads of Windows-specific environment variables.
 
-    Each finding is a one-based line number and a variable name, in source
-    order. The rule matches literal ``os.environ[...]`` reads of ``APPDATA``
-    and ``LOCALAPPDATA``. The source is parsed without executing it.
+    Parameters
+    ----------
+    source : str
+        Python source code to parse.
+
+    Returns
+    -------
+    list of tuple
+        One ``(line_number, variable_name)`` pair per match, in source order.
+        Line numbers start at one.
+
+    Raises
+    ------
+    SyntaxError
+        If the source cannot be parsed as Python.
+
+    Notes
+    -----
+    The detector parses the source without executing it. It matches reads
+    spelled ``os.environ[...]`` with the exact keys ``APPDATA`` and
+    ``LOCALAPPDATA``. Method calls such as ``os.environ.get()``, aliases,
+    computed keys, and assignment or deletion targets are outside its scope.
+    The check matches reads even inside guards or where ``os`` is rebound.
+
+    Examples
+    --------
+    >>> find_platform_specific_env_vars('cache = os.environ["APPDATA"]')
+    [(1, 'APPDATA')]
+    >>> find_platform_specific_env_vars('os.environ.get("APPDATA", "/tmp")')
+    []
     """
     findings = []
     for node in ast.walk(ast.parse(source)):
