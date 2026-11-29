@@ -1,119 +1,150 @@
-
 # PortabilityGuard
 
-> A static analysis library to detect cross-platform compatibility issues in Python code.
+[![Tests on main](https://github.com/clovisTiemtore/PortabilityGuard/actions/workflows/pr_pytest.yml/badge.svg?branch=main&event=push)](https://github.com/clovisTiemtore/PortabilityGuard/actions/workflows/pr_pytest.yml)
+[![Code quality on main](https://github.com/clovisTiemtore/PortabilityGuard/actions/workflows/pr_quality.yml/badge.svg?branch=main&event=push)](https://github.com/clovisTiemtore/PortabilityGuard/actions/workflows/pr_quality.yml)
+[![MIT License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-## Description
+PortabilityGuard is a Python library that flags source code which may behave
+differently on Windows, Linux, and macOS. It inspects Python's abstract syntax
+tree (AST) without executing the analyzed code. The project was developed as
+part of an open-source development course at ENSISA.
 
-**PortabilityGuard** est une bibliothèque d'analyse statique conçue pour aider les développeurs à identifier les problèmes de portabilité entre systèmes d'exploitation (Linux, Windows, macOS) directement dans leur code source.
+Requires Python 3.10 or later.
 
-Ce projet est développé dans le cadre d'un cursus en école d'ingénieur (ENSISA).
+## Features
 
-## Fonctionnalités actuelles
+- `find_absolute_paths(source)` detects hard-coded POSIX and Windows paths.
+- `find_missing_encodings(source)` detects text-mode `open()` calls that rely on
+  the system's default encoding.
+- `find_platform_specific_env_vars(source)` detects direct reads of `APPDATA` and
+  `LOCALAPPDATA` through `os.environ[...]`.
 
-- **Détection des chemins codés en dur** : Repérage des chemins absolus spécifiques à un OS (`/home/...` ou `C:\...`) qui cassent la compatibilité multi-plateforme.
-- **Détection des encodages manquants** : Repérage des appels à `open()` en mode texte qui dépendent de l'encodage par défaut du système.
-- **Détection des variables d'environnement propres à Windows** : Repérage des accès directs à `APPDATA` et `LOCALAPPDATA`.
+## Installation
 
-### Détection des chemins absolus
+Install from the GitHub repository while the PyPI release is pending.
 
-La fonction `find_absolute_paths` analyse du code Python sans l'exécuter et
-retourne chaque littéral représentant un chemin absolu avec son numéro de ligne :
+```sh
+git clone https://github.com/clovisTiemtore/PortabilityGuard.git
+cd PortabilityGuard
+```
+
+Create and activate a virtual environment on Linux or macOS.
+
+```sh
+python3 -m venv .venv
+source .venv/bin/activate
+```
+
+On Windows PowerShell, use these commands.
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+```
+
+Install the package in the active environment.
+
+```sh
+python -m pip install .
+```
+
+For development, use the editable installation with the test and quality tools.
+
+```sh
+python -m pip install -e ".[dev]"
+```
+
+## Usage
+
+Pass Python source text to each function. Findings are returned in source
+order as `(line_number, value)` tuples with one-based line numbers. An empty
+list means the detector found no matches. A parse error raises `SyntaxError`.
+
+### Hard-coded absolute paths
 
 ```python
 from portabilityguard.path_detector import find_absolute_paths
 
-source = 'config = "/home/alice/project/config.json"'
-find_absolute_paths(source)
-# [(1, "/home/alice/project/config.json")]
+source = (
+    'config = "/etc/hosts"\n'
+    'cache = "C:/Users/Alice/cache"\n'
+    'relative = "data/input.csv"\n'
+)
+print(find_absolute_paths(source))
+# [(1, '/etc/hosts'), (2, 'C:/Users/Alice/cache')]
 ```
 
-La règle reconnaît les chemins POSIX et Windows quel que soit le système sur
-lequel PortabilityGuard est exécuté. Elle examine tous les littéraux de type
-chaîne, sans déterminer s'ils sont réellement utilisés pour accéder à un
-fichier. Elle ne résout pas les chemins construits dynamiquement, par exemple
-par concaténation ou interpolation.
+The rule checks both path formats on every operating system. It examines all
+string constants, including docstrings and literal fragments of f-strings.
+Runtime path construction, path existence, and actual file access are outside
+its scope.
 
-### Détection des encodages manquants
-
-La fonction `find_missing_encodings` analyse les appels directs à `open()` et
-retourne le numéro de ligne ainsi qu'un message pour chaque ouverture en mode
-texte sans encodage explicite :
+### Missing text encodings
 
 ```python
 from portabilityguard.encoding_detector import find_missing_encodings
 
-source = '''
-open("report.txt", "w")
-open("data.bin", "rb")
-open("config.txt", encoding="utf-8")
-'''
-find_missing_encodings(source)
-# [(2, "open() uses text mode without an explicit encoding; results may vary across platforms.")]
+source = (
+    'open("report.txt", "w", encoding=None)\n'
+    'open("data.bin", "rb")\n'
+    'open("config.txt", encoding="utf-8")\n'
+)
+print(find_missing_encodings(source))
+# [(1, 'open() uses text mode without an explicit encoding; results may vary across platforms.')]
 ```
 
-Le mode par défaut et les modes texte `r`, `w`, `a` et `x` sont contrôlés. Les
-modes binaires tels que `rb` ou `wb` sont ignorés, car ils n'acceptent pas
-d'encodage. Les arguments peuvent être positionnels ou nommés, y compris
-l'encodage passé comme quatrième argument positionnel. La valeur `None`,
-qu'elle soit nommée ou positionnelle, sélectionne toujours l'encodage par
-défaut du système et est donc signalée comme manquante.
+The rule recognizes direct `open()` calls, including the default text mode.
+A missing encoding or a literal `None` selects the default encoding. The
+detector checks the fourth positional argument and the `encoding` keyword.
+Binary, invalid, ambiguous, and dynamic modes are skipped, as are calls with
+unpacked arguments. Method calls such as `Path.open()`, aliases, and name
+resolution are outside its scope.
 
-L'analyse repose uniquement sur l'AST et n'exécute jamais le code. Pour éviter
-les faux positifs, elle ignore les modes calculés dynamiquement et les appels
-utilisant `*args` ou `**kwargs`. Elle cible la forme directe `open(...)` : elle
-ne résout pas les alias, les redéfinitions locales du nom `open` ou les méthodes
-comme `Path.open()`.
-
-### Détection des accès aux variables d'environnement propres à Windows
-
-La fonction `find_platform_specific_env_vars` repère les lectures directes de
-`APPDATA` et `LOCALAPPDATA` via `os.environ[...]`. Ces accès peuvent lever une
-`KeyError` si la variable est absente. L'analyse est statique et fonctionne sur
-tous les systèmes.
+### Windows environment variables
 
 ```python
 from portabilityguard.env_detector import find_platform_specific_env_vars
 
-source = 'import os\ncache = os.environ["APPDATA"]'
-find_platform_specific_env_vars(source)
-# [(2, "APPDATA")]
+source = (
+    "import os\n"
+    'config = os.environ["APPDATA"]\n'
+    'cache = os.environ["LOCALAPPDATA"]\n'
+    'fallback = os.environ.get("APPDATA", "/tmp")\n'
+)
+print(find_platform_specific_env_vars(source))
+# [(2, 'APPDATA'), (3, 'LOCALAPPDATA')]
 ```
 
-Chaque résultat contient le numéro de ligne et le nom de la variable. La règle
-reconnaît la syntaxe littérale `os.environ[...]` et ignore les appels à
-`os.environ.get()`. La résolution des alias, des noms réaffectés et des clés
-calculées est hors périmètre.
+The rule matches direct reads of the two literal keys regardless of the host
+environment. Calls to `.get()`, aliases, computed keys, and assignment or
+deletion targets are outside its scope. The rule matches syntax even inside
+guards or where `os` is rebound.
 
-## Installation
+## Testing
 
-Clone le dépôt et installe le projet en mode développement (avec les outils de test et de lintage) :
+With the development tools installed, run pytest with line and branch coverage
+and check formatting, lint, and pre-commit hooks.
 
-```bash
-git clone https://github.com/clovisTiemtore/PortabilityGuard.git
-
-cd PortabilityGuard
-
-python3 -m venv .venv
-
-source .venv/bin/activate
-
-pip install -e ".[dev]"
+```sh
+python -m pytest
+python -m black --check .
+python -m ruff check .
+python -m pre_commit run --all-files --show-diff-on-failure
 ```
 
-## Utilisation et Tests
+GitHub Actions runs pytest on Ubuntu, Windows, and macOS with Python 3.10,
+3.11, and 3.12. A separate job runs pre-commit.
 
-Pour lancer la suite de tests unitaires et mesurer la couverture de code :
+## Contributing
 
-```bash
-pytest
-```
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the development setup and the issue,
+pull request, and review workflow.
 
-## Auteurs
+## Authors
 
 - [Clovis Tiemtoré](https://github.com/clovisTiemtore)
 - [Erwan Vangu](https://github.com/erwan75019)
 
-## Licence
+## License
 
-Distribué sous la licence [MIT](LICENSE).
+PortabilityGuard is distributed under the [MIT License](LICENSE).
