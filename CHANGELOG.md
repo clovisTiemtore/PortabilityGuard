@@ -1,0 +1,40 @@
+# Changelog
+
+This file records notable changes to PortabilityGuard and follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## [Unreleased]
+
+### Added
+
+- Set up an installable Python package and documented development installation.
+  ([#2](https://github.com/clovisTiemtore/PortabilityGuard/pull/2))
+- Added detection of hard-coded POSIX and Windows absolute paths, with source
+  line numbers. ([#6](https://github.com/clovisTiemtore/PortabilityGuard/pull/6))
+- Added detection of text-mode `open()` calls that depend on the system's
+  default encoding. ([#14](https://github.com/clovisTiemtore/PortabilityGuard/pull/14))
+- Added detection of direct reads of `APPDATA` and `LOCALAPPDATA` through
+  `os.environ[...]`. ([#13](https://github.com/clovisTiemtore/PortabilityGuard/pull/13))
+- Added automated pytest coverage and pre-commit checks with Black and Ruff.
+  GitHub Actions runs pytest on Ubuntu, Windows, and macOS with Python 3.10,
+  3.11, and 3.12. ([#5](https://github.com/clovisTiemtore/PortabilityGuard/pull/5))
+- Added a contribution guide and GitHub templates for bug reports, feature
+  requests, and pull requests. ([#18](https://github.com/clovisTiemtore/PortabilityGuard/pull/18))
+
+### Changed
+
+- Updated CI to run on pushes to `main`, cache pip downloads and pre-commit
+  environments, cancel superseded runs, and show diffs when hooks fail.
+  ([#16](https://github.com/clovisTiemtore/PortabilityGuard/pull/16))
+- Standardized NumPy-style docstrings with detector examples and documented
+  behavior and limitations. ([#20](https://github.com/clovisTiemtore/PortabilityGuard/pull/20))
+- Rewrote the README in English, improved installation and usage instructions,
+  and added CI status badges. ([#22](https://github.com/clovisTiemtore/PortabilityGuard/pull/22))
+
+### Fixed
+
+- Corrected missing-encoding detection to flag text-mode `open()` calls that
+  pass `None` as the encoding, either positionally or by keyword.
+  ([#14](https://github.com/clovisTiemtore/PortabilityGuard/pull/14))
+
+[Unreleased]: https://github.com/clovisTiemtore/PortabilityGuard/commits/main/
