@@ -18,6 +18,8 @@ Requires Python 3.10 or later.
   the system's default encoding.
 - `find_platform_specific_env_vars(source)` detects direct reads of `APPDATA` and
   `LOCALAPPDATA` through `os.environ[...]`.
+- `find_case_insensitive_collisions(paths)` groups relative paths that can
+  collide on case-insensitive filesystems.
 
 ## Installation
 
@@ -56,9 +58,11 @@ python -m pip install -e ".[dev]"
 
 ## Usage
 
-Pass Python source text to each function. Findings are returned in source
-order as `(line_number, value)` tuples with one-based line numbers. An empty
-list means the detector found no matches. A parse error raises `SyntaxError`.
+Pass Python source text to the source-code detectors. They return
+`(line_number, value)` tuples in source order with one-based line numbers.
+A parse error raises `SyntaxError`. The case-collision detector takes relative
+paths and returns groups of conflicting paths. All detectors return an empty
+list when they find no matches.
 
 ### Hard-coded absolute paths
 
@@ -119,6 +123,27 @@ The rule matches direct reads of the two literal keys regardless of the host
 environment. Calls to `.get()`, aliases, computed keys, and assignment or
 deletion targets are outside its scope. The rule matches syntax even inside
 guards or where `os` is rebound.
+
+### Case-insensitive path collisions
+
+```python
+from portabilityguard.case_collision_detector import find_case_insensitive_collisions
+
+paths = ["src/utils.py", "tests/utils.py", "src/Utils.py", "src/UTILS.py"]
+print(find_case_insensitive_collisions(paths))
+# [['src/UTILS.py', 'src/Utils.py', 'src/utils.py']]
+```
+
+The rule compares complete paths relative to a common root. It converts
+backslashes to forward slashes, collapses repeated separators and `.`
+components, and preserves `..` components. It groups distinct normalized
+spellings by `casefold()`, so separator differences alone create no collision.
+Each group contains sorted original paths with exact duplicates removed.
+Groups are sorted by the case-folded normalized path.
+
+The detector works entirely on the supplied strings. A shared directory prefix
+alone creates no collision. Symbolic links, filesystem-specific Unicode
+normalization, and filename restrictions are outside its scope.
 
 ## Testing
 
