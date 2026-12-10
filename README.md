@@ -18,6 +18,8 @@ Requires Python 3.10 or later.
   the system's default encoding.
 - `find_platform_specific_env_vars(source)` detects direct reads of `APPDATA` and
   `LOCALAPPDATA` through `os.environ[...]`.
+- `find_platform_specific_commands(source)` flags potentially non-portable
+  commands in `subprocess.run()` calls.
 - `find_case_insensitive_collisions(paths)` groups relative paths that can
   collide on case-insensitive filesystems.
 
@@ -58,11 +60,12 @@ python -m pip install -e ".[dev]"
 
 ## Usage
 
-Pass Python source text to the source-code detectors. They return
-`(line_number, value)` tuples in source order with one-based line numbers.
-A parse error raises `SyntaxError`. The case-collision detector takes relative
-paths and returns groups of conflicting paths. All detectors return an empty
-list when they find no matches.
+Pass Python source text to the source-code detectors. Their findings are tuples
+in source order, each starting with a one-based line number. The subprocess
+detector returns `(line_number, command, platform)` tuples. A source parse
+error raises `SyntaxError`. The case-collision detector accepts relative paths
+and returns groups of conflicting paths. All detectors return an empty list
+when they find no matches.
 
 ### Hard-coded absolute paths
 
@@ -123,6 +126,29 @@ The rule matches direct reads of the two literal keys regardless of the host
 environment. Calls to `.get()`, aliases, computed keys, and assignment or
 deletion targets are outside its scope. The rule matches syntax even inside
 guards or where `os` is rebound.
+
+### Platform-specific subprocess commands
+
+```python
+from portabilityguard.command_detector import find_platform_specific_commands
+
+source = (
+    'import subprocess\n'
+    'subprocess.run(["robocopy", "source", "destination"])\n'
+    'subprocess.run(("chmod", "+x", "app"))\n'
+    'subprocess.run(["git", "status"])\n'
+)
+print(find_platform_specific_commands(source))
+# [(2, 'robocopy', 'Windows'), (3, 'chmod', 'POSIX')]
+```
+
+Each finding is a `(line_number, command, platform)` tuple. The rule checks
+for the exact names `robocopy` (Windows) and `chmod` (POSIX-oriented) at the
+start of a list or tuple literal supplied as the first positional argument of
+`subprocess.run()`. Aliases, other subprocess functions, keyword arguments such
+as `args=`, shell strings, and computed command names are outside its scope.
+Findings indicate potential portability risks. Actual availability depends on
+the target environment.
 
 ### Case-insensitive path collisions
 

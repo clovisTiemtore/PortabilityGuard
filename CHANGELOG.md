@@ -15,6 +15,9 @@ This file records notable changes to PortabilityGuard and follows
   default encoding. ([#14](https://github.com/clovisTiemtore/PortabilityGuard/pull/14))
 - Added detection of direct reads of `APPDATA` and `LOCALAPPDATA` through
   `os.environ[...]`. ([#13](https://github.com/clovisTiemtore/PortabilityGuard/pull/13))
+- Added detection of `robocopy` (Windows) and `chmod` (POSIX-oriented) as
+  literal command names in the first positional list or tuple of direct
+  `subprocess.run()` calls. ([#11](https://github.com/clovisTiemtore/PortabilityGuard/issues/11))
 - Added case-insensitive collision detection for supplied relative path strings.
   The rule groups conflicting paths using normalized separators and `casefold()`
   without accessing the filesystem. ([#12](https://github.com/clovisTiemtore/PortabilityGuard/issues/12))
