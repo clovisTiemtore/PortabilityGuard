@@ -15,6 +15,9 @@ This file records notable changes to PortabilityGuard and follows
   default encoding. ([#14](https://github.com/clovisTiemtore/PortabilityGuard/pull/14))
 - Added detection of direct reads of `APPDATA` and `LOCALAPPDATA` through
   `os.environ[...]`. ([#13](https://github.com/clovisTiemtore/PortabilityGuard/pull/13))
+- Added detection of `robocopy` (Windows) and `chmod` (POSIX-oriented) as
+  literal command names in the first positional list or tuple of direct
+  `subprocess.run()` calls. ([#11](https://github.com/clovisTiemtore/PortabilityGuard/issues/11))
 - Added automated pytest coverage and pre-commit checks with Black and Ruff.
   GitHub Actions runs pytest on Ubuntu, Windows, and macOS with Python 3.10,
   3.11, and 3.12. ([#5](https://github.com/clovisTiemtore/PortabilityGuard/pull/5))
