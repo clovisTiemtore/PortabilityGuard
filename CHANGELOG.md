@@ -23,6 +23,10 @@ This file records notable changes to PortabilityGuard and follows
   3.11, and 3.12. ([#5](https://github.com/clovisTiemtore/PortabilityGuard/pull/5))
 - Added a contribution guide and GitHub templates for bug reports, feature
   requests, and pull requests. ([#18](https://github.com/clovisTiemtore/PortabilityGuard/pull/18))
+- Added an initial command-line scanner for Python files and directories,
+  with recursive discovery, absolute-path detection, error handling,
+  and documented exit codes.
+  ([#9](https://github.com/clovisTiemtore/PortabilityGuard/issues/9))
 
 ### Changed
 
