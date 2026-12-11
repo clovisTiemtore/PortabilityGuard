@@ -1,5 +1,31 @@
-"""Statically analyze Python source for portability issues.
+"""Expose detectors and diagnostics for Python source and relative paths."""
 
-The detector modules report absolute paths, missing text encodings, and
-direct reads of Windows-specific environment variables.
-"""
+from portabilityguard.case_collision_detector import find_case_insensitive_collisions
+from portabilityguard.command_detector import find_platform_specific_commands
+from portabilityguard.diagnostic_adapters import (
+    diagnose_absolute_paths,
+    diagnose_case_insensitive_collisions,
+    diagnose_missing_encodings,
+    diagnose_platform_specific_commands,
+    diagnose_platform_specific_env_vars,
+)
+from portabilityguard.diagnostics import Diagnostic, RuleId
+from portabilityguard.encoding_detector import find_missing_encodings
+from portabilityguard.env_detector import find_platform_specific_env_vars
+from portabilityguard.path_detector import find_absolute_paths, is_absolute_path
+
+__all__ = [
+    "Diagnostic",
+    "RuleId",
+    "diagnose_absolute_paths",
+    "diagnose_case_insensitive_collisions",
+    "diagnose_missing_encodings",
+    "diagnose_platform_specific_commands",
+    "diagnose_platform_specific_env_vars",
+    "find_absolute_paths",
+    "find_case_insensitive_collisions",
+    "find_missing_encodings",
+    "find_platform_specific_commands",
+    "find_platform_specific_env_vars",
+    "is_absolute_path",
+]

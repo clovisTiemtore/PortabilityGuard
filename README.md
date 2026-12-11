@@ -67,6 +67,54 @@ error raises `SyntaxError`. The case-collision detector accepts relative paths
 and returns groups of conflicting paths. All detectors return an empty list
 when they find no matches.
 
+### Structured diagnostics
+
+Import the `diagnose_*` adapters, `Diagnostic`, and `RuleId` directly from
+`portabilityguard`. The existing `find_*` functions are also available there
+and retain their original return formats and module imports.
+
+```python
+from portabilityguard import (
+    diagnose_absolute_paths,
+    diagnose_case_insensitive_collisions,
+)
+
+[finding] = diagnose_absolute_paths('config = "/etc/hosts"', "src/config.py")
+print(finding.rule_id, finding.paths, finding.line_number)
+# PG001 ('src/config.py',) 1
+
+[collision] = diagnose_case_insensitive_collisions(["src/Utils.py", "src/utils.py"])
+print(collision.rule_id, collision.paths)
+# PG005 ('src/Utils.py', 'src/utils.py')
+```
+
+A `Diagnostic` is an immutable record with `rule_id`, `paths`, and `message`.
+It also carries a one-based `line_number`, `platform`, `suggestion`, and
+`subject` when available. `paths` is a tuple containing the source file path
+or every path in a collision group. The optional `subject` records the
+matched value, such as a path literal, command, or filename component.
+
+| Rule | Finding | Adapter |
+| --- | --- | --- |
+| `PG001` | Hard-coded absolute paths | `diagnose_absolute_paths` |
+| `PG002` | Missing text encoding | `diagnose_missing_encodings` |
+| `PG003` | Platform-specific environment variables | `diagnose_platform_specific_env_vars` |
+| `PG004` | Platform-specific subprocess commands | `diagnose_platform_specific_commands` |
+| `PG005` | Case-insensitive path collisions | `diagnose_case_insensitive_collisions` |
+| `PG006` | Platform-specific OS API calls | Reserved for [issue #8](https://github.com/clovisTiemtore/PortabilityGuard/issues/8) |
+
+The source adapters take source text and a file path label, and propagate
+`SyntaxError` from the underlying detector. The path adapter takes relative
+path strings. The adapters work with caller-supplied data, so a scanner can
+handle file discovery, reading, and errors separately.
+
+`PG100`–`PG199` is provisionally reserved for the external filename rules in
+[issue #25](https://github.com/clovisTiemtore/PortabilityGuard/issues/25).
+The range and individual assignments are subject to agreement with the
+contributors. The model accepts rule identifiers as strings so an external
+detector can construct a diagnostic using the original path and the affected
+component as `subject`.
+
 ### Hard-coded absolute paths
 
 ```python
