@@ -23,6 +23,10 @@ This file records notable changes to PortabilityGuard and follows
   3.11, and 3.12. ([#5](https://github.com/clovisTiemtore/PortabilityGuard/pull/5))
 - Added a contribution guide and GitHub templates for bug reports, feature
   requests, and pull requests. ([#18](https://github.com/clovisTiemtore/PortabilityGuard/pull/18))
+- Added detection of platform-specific Python OS API calls
+  (`os.startfile()`, `os.fork()`, and `os.getuid()`), with line
+  numbers, platforms, and suggested resolutions.
+  ([#8](https://github.com/clovisTiemtore/PortabilityGuard/issues/8))
 
 ### Changed
 
