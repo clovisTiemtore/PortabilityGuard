@@ -1,6 +1,7 @@
 """Tests for the public diagnostic model and detector adapters."""
 
 from collections.abc import Callable
+from dataclasses import FrozenInstanceError
 from importlib import import_module
 from pathlib import Path
 
@@ -179,3 +180,16 @@ def test_model_accepts_a_path_only_finding_from_an_external_rule() -> None:
     assert finding.line_number is None
     assert finding.platform is None
     assert finding.suggestion is None
+
+
+def test_diagnostic_rejects_attribute_assignment() -> None:
+    finding = Diagnostic(
+        rule_id=RuleId.ABSOLUTE_PATH.value,
+        paths=("sample.py",),
+        message="Hard-coded absolute path.",
+    )
+
+    with pytest.raises(FrozenInstanceError):
+        finding.message = "Updated message."
+
+    assert finding.message == "Hard-coded absolute path."
