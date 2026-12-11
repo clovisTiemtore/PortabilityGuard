@@ -18,6 +18,9 @@ This file records notable changes to PortabilityGuard and follows
 - Added detection of `robocopy` (Windows) and `chmod` (POSIX-oriented) as
   literal command names in the first positional list or tuple of direct
   `subprocess.run()` calls. ([#11](https://github.com/clovisTiemtore/PortabilityGuard/issues/11))
+- Added case-insensitive collision detection for supplied relative path strings.
+  The rule groups conflicting paths using normalized separators and `casefold()`
+  without accessing the filesystem. ([#12](https://github.com/clovisTiemtore/PortabilityGuard/issues/12))
 - Added automated pytest coverage and pre-commit checks with Black and Ruff.
   GitHub Actions runs pytest on Ubuntu, Windows, and macOS with Python 3.10,
   3.11, and 3.12. ([#5](https://github.com/clovisTiemtore/PortabilityGuard/pull/5))
