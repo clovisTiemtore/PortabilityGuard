@@ -20,6 +20,8 @@ Requires Python 3.10 or later.
   `LOCALAPPDATA` through `os.environ[...]`.
 - `find_platform_specific_commands(source)` flags potentially non-portable
   commands in `subprocess.run()` calls.
+- `find_platform_specific_os_calls(source)` detects platform-specific
+  Python OS API calls.
 - `find_case_insensitive_collisions(paths)` groups relative paths that can
   collide on case-insensitive filesystems.
 
@@ -150,6 +152,39 @@ as `args=`, shell strings, and computed command names are outside its scope.
 Findings indicate potential portability risks. Actual availability depends on
 the target environment.
 
+### Platform-specific Python OS API calls
+
+```python
+from portabilityguard.os_detector import find_platform_specific_os_calls
+
+source = (
+    "import os\n"
+    'os.startfile("document.pdf")\n'
+    "os.fork()\n"
+    "os.getuid()\n"
+    "os.getcwd()\n"
+)
+
+for finding in find_platform_specific_os_calls(source):
+    print(finding)
+```
+
+Each finding is a `(line_number, api_name, platform, recommendation)` tuple.
+
+The detector recognizes the following direct calls:
+
+| API | Platform |
+| --- | --- |
+| `os.startfile()` | Windows |
+| `os.fork()` | POSIX |
+| `os.getuid()` | POSIX |
+
+The detector analyzes Python source code without executing it.
+Comments, string literals, unrelated functions, and attribute references
+without calls are ignored.
+
+Alias resolution, name rebinding, and platform guard analysis are
+outside its scope. Findings indicate potential portability risks.
 ### Case-insensitive path collisions
 
 ```python
