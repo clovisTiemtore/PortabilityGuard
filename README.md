@@ -20,6 +20,10 @@ Requires Python 3.10 or later.
   `LOCALAPPDATA` through `os.environ[...]`.
 - `find_platform_specific_commands(source)` flags potentially non-portable
   commands in `subprocess.run()` calls.
+- `find_platform_specific_os_calls(source)` detects platform-specific
+  Python OS API calls.
+- `find_case_insensitive_collisions(paths)` groups relative paths that can
+  collide on case-insensitive filesystems.
 
 ## Installation
 
@@ -58,9 +62,12 @@ python -m pip install -e ".[dev]"
 
 ## Usage
 
-Pass Python source text to each function. Findings are tuples in source order
-that start with a one-based line number. An empty list means the detector found
-no matches. A parse error raises `SyntaxError`.
+Pass Python source text to the source-code detectors. Their findings are tuples
+in source order, each starting with a one-based line number. The subprocess
+detector returns `(line_number, command, platform)` tuples. A source parse
+error raises `SyntaxError`. The case-collision detector accepts relative paths
+and returns groups of conflicting paths. All detectors return an empty list
+when they find no matches.
 
 ### Hard-coded absolute paths
 
@@ -178,6 +185,59 @@ Findings are printed to standard output and errors to standard error.
 
 Analysis errors take precedence over portability findings.
 Other detectors will be integrated in a future enhancement.
+### Platform-specific Python OS API calls
+
+```python
+from portabilityguard.os_detector import find_platform_specific_os_calls
+
+source = (
+    "import os\n"
+    'os.startfile("document.pdf")\n'
+    "os.fork()\n"
+    "os.getuid()\n"
+    "os.getcwd()\n"
+)
+
+for finding in find_platform_specific_os_calls(source):
+    print(finding)
+```
+
+Each finding is a `(line_number, api_name, platform, recommendation)` tuple.
+
+The detector recognizes the following direct calls:
+
+| API | Platform |
+| --- | --- |
+| `os.startfile()` | Windows |
+| `os.fork()` | POSIX |
+| `os.getuid()` | POSIX |
+
+The detector analyzes Python source code without executing it.
+Comments, string literals, unrelated functions, and attribute references
+without calls are ignored.
+
+Alias resolution, name rebinding, and platform guard analysis are
+outside its scope. Findings indicate potential portability risks.
+### Case-insensitive path collisions
+
+```python
+from portabilityguard.case_collision_detector import find_case_insensitive_collisions
+
+paths = ["src/utils.py", "tests/utils.py", "src/Utils.py", "src/UTILS.py"]
+print(find_case_insensitive_collisions(paths))
+# [['src/UTILS.py', 'src/Utils.py', 'src/utils.py']]
+```
+
+The rule compares complete paths relative to a common root. It converts
+backslashes to forward slashes, collapses repeated separators and `.`
+components, and preserves `..` components. It groups distinct normalized
+spellings by `casefold()`, so separator differences alone create no collision.
+Each group contains sorted original paths with exact duplicates removed.
+Groups are sorted by the case-folded normalized path.
+
+The detector works entirely on the supplied strings. A shared directory prefix
+alone creates no collision. Symbolic links, filesystem-specific Unicode
+normalization, and filename restrictions are outside its scope.
 
 ## Testing
 
