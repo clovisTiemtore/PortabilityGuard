@@ -8,6 +8,7 @@ from portabilityguard.command_detector import find_platform_specific_commands
 from portabilityguard.diagnostics import Diagnostic, RuleId
 from portabilityguard.encoding_detector import find_missing_encodings
 from portabilityguard.env_detector import find_platform_specific_env_vars
+from portabilityguard.os_detector import find_platform_specific_os_calls
 from portabilityguard.path_detector import find_absolute_paths
 
 
@@ -179,4 +180,44 @@ def diagnose_case_insensitive_collisions(paths: Iterable[str]) -> list[Diagnosti
             suggestion="Rename the paths so they differ by more than letter case.",
         )
         for group in find_case_insensitive_collisions(paths)
+    ]
+
+
+def diagnose_platform_specific_os_calls(
+    source: str, file_path: str | PathLike[str]
+) -> list[Diagnostic]:
+    """Report platform-specific OS API calls as PG006 diagnostics.
+
+    Parameters
+    ----------
+    source : str
+        Python source code to parse.
+    file_path : str or os.PathLike
+        Path to attach to each finding.
+
+    Returns
+    -------
+    list of Diagnostic
+        Findings in source order, with the API name as the subject and the
+        original platform and recommendation.
+
+    Raises
+    ------
+    SyntaxError
+        If the source cannot be parsed as Python.
+    """
+    paths = (fspath(file_path),)
+    return [
+        Diagnostic(
+            rule_id=RuleId.PLATFORM_OS_API.value,
+            paths=paths,
+            line_number=line,
+            message=f"OS API call {api_name!r} is associated with {platform}.",
+            platform=platform,
+            suggestion=recommendation,
+            subject=api_name,
+        )
+        for line, api_name, platform, recommendation in find_platform_specific_os_calls(
+            source
+        )
     ]

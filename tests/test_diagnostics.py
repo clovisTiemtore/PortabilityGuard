@@ -16,6 +16,8 @@ from portabilityguard import (
     diagnose_missing_encodings,
     diagnose_platform_specific_commands,
     diagnose_platform_specific_env_vars,
+    diagnose_platform_specific_os_calls,
+    find_platform_specific_os_calls,
 )
 from portabilityguard.encoding_detector import MISSING_ENCODING_MESSAGE
 
@@ -40,11 +42,13 @@ def test_public_api_exports_both_detector_interfaces() -> None:
         "diagnose_missing_encodings",
         "diagnose_platform_specific_commands",
         "diagnose_platform_specific_env_vars",
+        "diagnose_platform_specific_os_calls",
         "find_absolute_paths",
         "find_case_insensitive_collisions",
         "find_missing_encodings",
         "find_platform_specific_commands",
         "find_platform_specific_env_vars",
+        "find_platform_specific_os_calls",
         "is_absolute_path",
     }
     assert all(hasattr(portabilityguard, name) for name in portabilityguard.__all__)
@@ -58,6 +62,7 @@ def test_public_api_exports_both_detector_interfaces() -> None:
         ("encoding_detector", "find_missing_encodings"),
         ("env_detector", "find_platform_specific_env_vars"),
         ("command_detector", "find_platform_specific_commands"),
+        ("os_detector", "find_platform_specific_os_calls"),
         ("case_collision_detector", "find_case_insensitive_collisions"),
     ],
 )
@@ -145,6 +150,28 @@ def test_collision_diagnostics_keep_all_affected_paths_in_group_order() -> None:
         assert item.suggestion
 
 
+def test_os_call_diagnostics_preserve_findings_and_recommendations() -> None:
+    source = (
+        "import os\n"
+        'os.startfile("document.pdf")\n'
+        "os.getcwd()\n"
+        "os.fork()\n"
+        "os.getuid()\n"
+    )
+    file_path = Path("src") / "process.py"
+    findings = diagnose_platform_specific_os_calls(source, file_path)
+
+    assert len(findings) == 3
+    assert [
+        (item.line_number, item.subject, item.platform, item.suggestion)
+        for item in findings
+    ] == find_platform_specific_os_calls(source)
+    for item in findings:
+        assert item.rule_id == "PG006"
+        assert item.paths == (str(file_path),)
+        assert item.subject is not None and item.subject in item.message
+
+
 @pytest.mark.parametrize(
     "diagnose",
     [
@@ -152,6 +179,7 @@ def test_collision_diagnostics_keep_all_affected_paths_in_group_order() -> None:
         diagnose_missing_encodings,
         diagnose_platform_specific_env_vars,
         diagnose_platform_specific_commands,
+        diagnose_platform_specific_os_calls,
     ],
 )
 def test_source_adapters_keep_empty_results_and_parse_errors(

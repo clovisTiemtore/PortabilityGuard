@@ -8,10 +8,12 @@ from portabilityguard.diagnostic_adapters import (
     diagnose_missing_encodings,
     diagnose_platform_specific_commands,
     diagnose_platform_specific_env_vars,
+    diagnose_platform_specific_os_calls,
 )
 from portabilityguard.diagnostics import Diagnostic, RuleId
 from portabilityguard.encoding_detector import find_missing_encodings
 from portabilityguard.env_detector import find_platform_specific_env_vars
+from portabilityguard.os_detector import find_platform_specific_os_calls
 from portabilityguard.path_detector import find_absolute_paths, is_absolute_path
 
 __all__ = [
@@ -22,10 +24,12 @@ __all__ = [
     "diagnose_missing_encodings",
     "diagnose_platform_specific_commands",
     "diagnose_platform_specific_env_vars",
+    "diagnose_platform_specific_os_calls",
     "find_absolute_paths",
     "find_case_insensitive_collisions",
     "find_missing_encodings",
     "find_platform_specific_commands",
     "find_platform_specific_env_vars",
+    "find_platform_specific_os_calls",
     "is_absolute_path",
 ]
