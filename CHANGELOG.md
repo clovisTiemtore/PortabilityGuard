@@ -29,6 +29,10 @@ This file records notable changes to PortabilityGuard and follows
 - Added a typed `Diagnostic` model, stable core rule identifiers, and public
   adapters for the six existing detectors. The original detector functions
   retain their return formats. ([#28](https://github.com/clovisTiemtore/PortabilityGuard/issues/28))
+- Added an initial command-line scanner for Python files and directories,
+  with recursive discovery, absolute-path detection, error handling,
+  and documented exit codes.
+  ([#9](https://github.com/clovisTiemtore/PortabilityGuard/issues/9))
 - Added detection of platform-specific Python OS API calls
   (`os.startfile()`, `os.fork()`, and `os.getuid()`), with line
   numbers, platforms, and suggested resolutions.

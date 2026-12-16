@@ -255,6 +255,40 @@ The detector works entirely on the supplied strings. A shared directory prefix
 alone creates no collision. Symbolic links, filesystem-specific Unicode
 normalization, and filename restrictions are outside its scope.
 
+## Command-line interface
+
+Scan a Python file or an entire directory from the terminal:
+
+```bash
+python -m portabilityguard example.py
+python -m portabilityguard ./my_project
+python -m portabilityguard --help
+```
+
+Example output:
+
+```text
+my_project/config.py:4: absolute path detected: /home/alice/data.csv
+```
+
+The initial CLI detects hard-coded absolute paths.
+Directory scans recursively discover Python files, excluding
+`.git`, `.venv`, and `__pycache__`.
+
+Python source encodings are respected. Analyzed code is never executed.
+Findings are printed to standard output and errors to standard error.
+
+### Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| `0` | No findings or analysis errors. |
+| `1` | Potential portability issues detected. |
+| `2` | Command, filesystem, or analysis error. |
+
+Analysis errors take precedence over portability findings.
+Other detectors will be integrated in a future enhancement.
+
 ## Testing
 
 With the development tools installed, run pytest with line and branch coverage
