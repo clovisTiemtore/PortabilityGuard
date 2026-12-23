@@ -26,6 +26,8 @@ Requires Python 3.10 or later.
   collide on case-insensitive filesystems.
 - The command-line scanner runs all six rules against one Python file or a
   complete project without executing the analyzed code.
+- The installable `portabilityguard` command presents structured diagnostics,
+  suggested resolutions, terminal-aware colors, and exact scan counters.
 
 ## Installation
 
@@ -55,6 +57,9 @@ Install the package in the active environment.
 ```sh
 python -m pip install .
 ```
+
+The installation provides the `portabilityguard` command. Module-based
+execution with `python -m portabilityguard` remains available.
 
 For development, use the editable installation with the test and quality tools.
 
@@ -262,21 +267,41 @@ normalization, and filename restrictions are outside its scope.
 Scan a Python file or an entire directory from the terminal:
 
 ```bash
-python -m portabilityguard example.py
+portabilityguard example.py
+portabilityguard ./my_project
+portabilityguard --help
+portabilityguard --version
+portabilityguard --no-color ./my_project
+```
+
+The equivalent module form is also supported:
+
+```bash
 python -m portabilityguard ./my_project
-python -m portabilityguard --help
 ```
 
 Example output:
 
 ```text
-my_project/config.py:4: absolute path detected: /home/alice/data.csv
+PortabilityGuard
+
+PG001  my_project/config.py:4
+       Hard-coded absolute path
+       /home/alice/data.csv
+       Suggestion: Use pathlib with a configurable base directory.
+
+Summary
+  Python files scanned: 1
+  Portability issues:    1
+  Analysis errors:       0
 ```
 
 The unified scanner runs `PG001` through `PG006`. Source-based rules analyze
 every discovered Python file. For `PG005`, directory scans also collect the
 relative paths of directories and non-Python files, so project-name collisions
-are detected independently of the host filesystem's case sensitivity.
+are detected independently of the host filesystem's case sensitivity. A PG005
+finding is displayed as one diagnostic containing every relative path in the
+collision group.
 
 Directory scans are recursive and exclude `.git`, `.venv`, `venv`, and
 `__pycache__`. Symbolic links are skipped and never followed. Python sources
@@ -284,9 +309,31 @@ are opened with `tokenize.open()`, which respects declared source encodings.
 Analyzed files are never executed or modified.
 
 Diagnostics are printed to standard output in deterministic path, line, and
-rule order. Discovery, reading, decoding, and syntax errors are printed to
-standard error. A recoverable error in one path does not prevent independent
-files or the available path inventory from being analyzed.
+rule order, followed by a summary. Discovery, reading, decoding, and syntax
+errors are printed to standard error, while their count remains visible in the
+standard-output summary. A recoverable error in one path does not prevent
+independent files or the available path inventory from being analyzed.
+
+`Python files scanned` counts regular `.py` files discovered and selected for
+analysis. A file remains in this count when its analysis was attempted but
+reading, decoding, or parsing failed. Non-Python files, excluded directories,
+symbolic links, special files, and paths that disappear before they can be
+selected are not counted. `Portability issues` counts diagnostics, so one
+PG005 collision group counts as one issue. `Analysis errors` counts recoverable
+discovery and source-analysis errors.
+
+Colors are enabled only when the corresponding output stream is an interactive
+terminal. On Windows, Virtual Terminal processing must also be available or
+successfully enabled; otherwise the command falls back to plain text instead
+of emitting unsupported ANSI sequences. Redirected output is always plain
+text. Use `--no-color` to force plain text; the conventional non-empty
+`NO_COLOR` environment variable and a `TERM=dumb` terminal also disable colors.
+If a stream's text encoding cannot represent a diagnostic character, the
+character is written as a backslash escape instead of aborting the scan. These
+rules keep output portable across Windows, Linux, and macOS.
+
+When a valid scan finds no diagnostics and no analysis errors, the command
+prints `No portability issues found.` before the summary.
 
 ### Exit codes
 

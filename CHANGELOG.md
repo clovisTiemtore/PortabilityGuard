@@ -42,6 +42,14 @@ This file records notable changes to PortabilityGuard and follows
   (`os.startfile()`, `os.fork()`, and `os.getuid()`), with line
   numbers, platforms, and suggested resolutions.
   ([#8](https://github.com/clovisTiemtore/PortabilityGuard/issues/8))
+- Added the installable `portabilityguard` command with help, version, and
+  no-color options; structured diagnostics and suggestions; grouped PG005
+  paths; terminal-aware colors; clean-scan messaging; and exact summary counts.
+  The Python-file count includes files whose analysis was attempted but ended
+  in a reading, decoding, or parsing error. Windows colors verify or enable
+  Virtual Terminal processing, and limited output encodings use safe backslash
+  escapes rather than interrupting the command.
+  ([#31](https://github.com/clovisTiemtore/PortabilityGuard/issues/31))
 
 ### Changed
 

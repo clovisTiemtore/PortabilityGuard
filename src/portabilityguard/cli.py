@@ -4,42 +4,41 @@ import argparse
 import os
 import sys
 import tokenize
-import unicodedata
+from importlib.metadata import version
 from pathlib import Path
 
-from portabilityguard.diagnostics import Diagnostic, RuleId
+from portabilityguard.presentation import (
+    format_command_error,
+    format_errors,
+    format_report,
+    should_use_color,
+    write_cli_text,
+)
 from portabilityguard.scanner import scan_target
 
 
-def _escape_cli_text(value: str) -> str:
-    """Escape terminal control and Unicode formatting characters."""
-    return "".join(
-        (
-            ascii(character)[1:-1]
-            if unicodedata.category(character).startswith("C")
-            else character
-        )
-        for character in value
+def _build_parser() -> argparse.ArgumentParser:
+    """Build the command-line parser."""
+    parser = argparse.ArgumentParser(
+        prog="portabilityguard",
+        description="Detect potential portability issues in Python code.",
     )
-
-
-def _format_diagnostic(diagnostic: Diagnostic) -> str:
-    """Format a diagnostic using the existing plain CLI presentation."""
-    if (
-        diagnostic.rule_id == RuleId.ABSOLUTE_PATH.value
-        and diagnostic.subject is not None
-    ):
-        message = f"absolute path detected: {diagnostic.subject}"
-    else:
-        message = diagnostic.message
-
-    message = _escape_cli_text(message)
-    paths = tuple(_escape_cli_text(path) for path in diagnostic.paths)
-
-    if diagnostic.line_number is None:
-        return f"{', '.join(paths)}: {message}"
-
-    return f"{paths[0]}:{diagnostic.line_number}: {message}"
+    parser.add_argument(
+        "--version",
+        action="version",
+        version=f"%(prog)s {version('portabilityguard')}",
+    )
+    parser.add_argument(
+        "--no-color",
+        action="store_true",
+        help="Disable terminal colors.",
+    )
+    parser.add_argument(
+        "target",
+        type=Path,
+        help="Python file or directory to analyze.",
+    )
+    return parser
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -68,18 +67,9 @@ def main(argv: list[str] | None = None) -> int:
     Source encodings are handled using Python's tokenize module. Analysis
     errors take precedence over portability findings.
     """
-    parser = argparse.ArgumentParser(
-        prog="portabilityguard",
-        description="Detect potential portability issues in Python code.",
-    )
-
-    parser.add_argument(
-        "target",
-        type=Path,
-        help="Python file or directory to analyze.",
-    )
-
-    arguments = parser.parse_args(argv)
+    arguments = _build_parser().parse_args(argv)
+    output_color = should_use_color(sys.stdout, disabled=arguments.no_color)
+    error_color = should_use_color(sys.stderr, disabled=arguments.no_color)
 
     try:
         result = scan_target(
@@ -88,16 +78,16 @@ def main(argv: list[str] | None = None) -> int:
             source_opener=tokenize.open,
         )
     except (OSError, ValueError) as error:
-        print(f"Error: {_escape_cli_text(str(error))}", file=sys.stderr)
+        write_cli_text(
+            sys.stderr,
+            format_command_error(str(error), color=error_color),
+        )
         return 2
 
-    for diagnostic in result.diagnostics:
-        print(_format_diagnostic(diagnostic))
+    write_cli_text(sys.stdout, format_report(result, color=output_color))
 
-    for error in result.errors:
-        path = _escape_cli_text(str(error.path))
-        message = _escape_cli_text(error.message)
-        print(f"{path}: analysis error: {message}", file=sys.stderr)
+    if result.errors:
+        write_cli_text(sys.stderr, format_errors(result.errors, color=error_color))
 
     if result.errors:
         return 2

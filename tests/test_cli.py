@@ -1,11 +1,27 @@
 """Tests for the PortabilityGuard command-line interface."""
 
+import io
 import runpy
 import sys
+from importlib.metadata import version
+from pathlib import Path
 
 import pytest
 
-from portabilityguard import cli
+from portabilityguard import cli, presentation
+from portabilityguard.diagnostics import Diagnostic
+from portabilityguard.scanner import ScanError, ScanResult
+
+
+class FakeOutput(io.StringIO):
+    """Capture output while exposing a configurable TTY state."""
+
+    def __init__(self, is_terminal: bool) -> None:
+        super().__init__()
+        self.is_terminal = is_terminal
+
+    def isatty(self) -> bool:
+        return self.is_terminal
 
 
 def test_detect_absolute_path(tmp_path, capsys):
@@ -16,14 +32,17 @@ def test_detect_absolute_path(tmp_path, capsys):
     assert cli.main([str(target)]) == 1
 
     captured = capsys.readouterr()
-    assert f"{target}:1: absolute path detected: /home/alice/data.txt" in captured.out
+    assert f"PG001  {target}:1" in captured.out
+    assert "Hard-coded absolute path" in captured.out
+    assert "/home/alice/data.txt" in captured.out
+    assert "Portability issues:    1" in captured.out
     assert captured.err == ""
 
 
 @pytest.mark.parametrize(
     ("source", "expected"),
     [
-        ('open("notes.txt")\n', "open() uses text mode"),
+        ('open("notes.txt")\n', "Missing file encoding"),
         ('import os\ncache = os.environ["APPDATA"]\n', "APPDATA"),
         (
             'import subprocess\nsubprocess.run(["chmod", "+x", "app"])\n',
@@ -63,7 +82,7 @@ def test_report_multiple_rule_findings_in_one_file(tmp_path, capsys):
     output = capsys.readouterr().out
     for marker in (
         "/etc/hosts",
-        "open() uses text mode",
+        "Missing file encoding",
         "LOCALAPPDATA",
         "robocopy",
         "os.getuid",
@@ -113,7 +132,10 @@ def test_portable_file(tmp_path, capsys):
     assert cli.main([str(target)]) == 0
 
     captured = capsys.readouterr()
-    assert captured.out == ""
+    assert "No portability issues found." in captured.out
+    assert "Python files scanned: 1" in captured.out
+    assert "Portability issues:    0" in captured.out
+    assert "Analysis errors:       0" in captured.out
     assert captured.err == ""
 
 
@@ -126,7 +148,9 @@ def test_multiple_findings(tmp_path, capsys):
     )
 
     assert cli.main([str(target)]) == 1
-    assert len(capsys.readouterr().out.splitlines()) == 2
+    output = capsys.readouterr().out
+    assert output.count("PG001  ") == 2
+    assert "Portability issues:    2" in output
 
 
 def test_recursive_scan(tmp_path, capsys):
@@ -142,10 +166,10 @@ def test_recursive_scan(tmp_path, capsys):
 
     assert cli.main([str(tmp_path)]) == 1
 
-    output = capsys.readouterr().out.splitlines()
-    assert len(output) == 2
-    assert str(first) in output[0]
-    assert str(second) in output[1]
+    output = capsys.readouterr().out
+    assert output.index(str(first)) < output.index(str(second))
+    assert "Python files scanned: 2" in output
+    assert "Portability issues:    2" in output
 
 
 @pytest.mark.parametrize("directory", [".git", ".venv", "venv", "__pycache__"])
@@ -158,7 +182,10 @@ def test_excluded_directories(tmp_path, capsys, directory):
     target.write_text('path = "/tmp/ignored.txt"\n', encoding="utf-8")
 
     assert cli.main([str(tmp_path)]) == 0
-    assert capsys.readouterr().out == ""
+    output = capsys.readouterr().out
+    assert "Python files scanned: 0" in output
+    assert "Portability issues:    0" in output
+    assert "ignored.py" not in output
 
 
 def test_ignore_non_python_files(tmp_path, capsys):
@@ -167,7 +194,10 @@ def test_ignore_non_python_files(tmp_path, capsys):
     target.write_text('path = "/tmp/data.txt"\n', encoding="utf-8")
 
     assert cli.main([str(tmp_path)]) == 0
-    assert capsys.readouterr().out == ""
+    output = capsys.readouterr().out
+    assert "Python files scanned: 0" in output
+    assert "Portability issues:    0" in output
+    assert "/tmp/data.txt" not in output
 
 
 def test_empty_directory(tmp_path):
@@ -203,7 +233,7 @@ def test_invalid_python_syntax(tmp_path, capsys):
     assert cli.main([str(target)]) == 2
 
     captured = capsys.readouterr()
-    assert "analysis error" in captured.err
+    assert "Analysis error" in captured.err
     assert "Traceback" not in captured.err
 
 
@@ -250,7 +280,8 @@ def test_directory_walk_error_does_not_discard_other_analysis(
     assert cli.main([str(tmp_path)]) == 2
 
     captured = capsys.readouterr()
-    assert "absolute path detected: /tmp/data.txt" in captured.out
+    assert "Hard-coded absolute path" in captured.out
+    assert "/tmp/data.txt" in captured.out
     assert "Permission denied" in captured.err
 
 
@@ -271,7 +302,7 @@ def test_invalid_encoding(tmp_path, capsys):
     target.write_bytes(b"# coding: ascii\n# comment\nvalue = '\xff'\n")
 
     assert cli.main([str(target)]) == 2
-    assert "analysis error" in capsys.readouterr().err
+    assert "Analysis error" in capsys.readouterr().err
 
 
 def test_errors_take_precedence(tmp_path, capsys):
@@ -285,8 +316,8 @@ def test_errors_take_precedence(tmp_path, capsys):
     assert cli.main([str(tmp_path)]) == 2
 
     captured = capsys.readouterr()
-    assert "absolute path detected" in captured.out
-    assert "analysis error" in captured.err
+    assert "Hard-coded absolute path" in captured.out
+    assert "Analysis error" in captured.err
 
 
 def test_missing_argument(capsys):
@@ -304,7 +335,161 @@ def test_help(capsys):
         cli.main(["--help"])
 
     assert error.value.code == 0
-    assert "usage:" in capsys.readouterr().out
+    output = capsys.readouterr().out
+    assert "usage:" in output
+    assert "--version" in output
+    assert "--no-color" in output
+
+
+def test_version(capsys):
+    """Display the installed package version without scanning."""
+    with pytest.raises(SystemExit) as error:
+        cli.main(["--version"])
+
+    assert error.value.code == 0
+    assert (
+        capsys.readouterr().out == f"portabilityguard {version('portabilityguard')}\n"
+    )
+
+
+@pytest.mark.parametrize(
+    ("diagnostics", "errors", "expected_code"),
+    [
+        ((), (), 0),
+        ((Diagnostic("PG100", ("file.py",), "Issue."),), (), 1),
+        ((), (ScanError(Path("broken.py"), "invalid syntax"),), 2),
+        (
+            (Diagnostic("PG100", ("file.py",), "Issue."),),
+            (ScanError(Path("broken.py"), "invalid syntax"),),
+            2,
+        ),
+    ],
+)
+def test_exit_codes_and_stream_separation(
+    monkeypatch, capsys, diagnostics, errors, expected_code
+):
+    """Preserve exit codes while keeping analysis errors on stderr."""
+    result = ScanResult(
+        diagnostics=diagnostics,
+        errors=errors,
+        files_scanned=3,
+    )
+    monkeypatch.setattr(cli, "scan_target", lambda *args, **kwargs: result)
+
+    assert cli.main(["project"]) == expected_code
+
+    captured = capsys.readouterr()
+    assert "Python files scanned: 3" in captured.out
+    assert "Portability issues:" in captured.out
+    assert ("Analysis error" in captured.err) is bool(errors)
+    assert "\x1b[" not in captured.out
+    assert "\x1b[" not in captured.err
+
+
+def test_no_color_overrides_interactive_terminal(tmp_path, monkeypatch):
+    """Force plain output when --no-color is used on a TTY."""
+    target = tmp_path / "issue.py"
+    target.write_text('path = "/etc/hosts"\n', encoding="utf-8")
+    output = FakeOutput(is_terminal=True)
+    errors = FakeOutput(is_terminal=True)
+    monkeypatch.setattr(cli.sys, "stdout", output)
+    monkeypatch.setattr(cli.sys, "stderr", errors)
+
+    assert cli.main(["--no-color", str(target)]) == 1
+
+    assert "\x1b[" not in output.getvalue()
+    assert errors.getvalue() == ""
+
+
+def test_interactive_terminal_uses_color(tmp_path, monkeypatch):
+    """Use ANSI styles for an interactive compatible terminal."""
+    target = tmp_path / "issue.py"
+    target.write_text('path = "/etc/hosts"\n', encoding="utf-8")
+    output = FakeOutput(is_terminal=True)
+    errors = FakeOutput(is_terminal=False)
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    monkeypatch.setenv("TERM", "xterm")
+    monkeypatch.setattr(
+        presentation,
+        "_enable_windows_virtual_terminal",
+        lambda stream: True,
+    )
+    monkeypatch.setattr(cli.sys, "stdout", output)
+    monkeypatch.setattr(cli.sys, "stderr", errors)
+
+    assert cli.main([str(target)]) == 1
+
+    assert "\x1b[" in output.getvalue()
+    assert errors.getvalue() == ""
+
+
+def test_stdout_and_stderr_choose_color_independently(monkeypatch):
+    """Keep redirected errors plain when standard output is interactive."""
+    result = ScanResult(
+        diagnostics=(Diagnostic("PG100", ("file.py",), "Issue."),),
+        errors=(ScanError(Path("broken.py"), "invalid syntax"),),
+        files_scanned=2,
+    )
+    output = FakeOutput(is_terminal=True)
+    errors = FakeOutput(is_terminal=False)
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    monkeypatch.setenv("TERM", "xterm")
+    monkeypatch.setattr(
+        presentation,
+        "_enable_windows_virtual_terminal",
+        lambda stream: True,
+    )
+    monkeypatch.setattr(cli, "scan_target", lambda *args, **kwargs: result)
+    monkeypatch.setattr(cli.sys, "stdout", output)
+    monkeypatch.setattr(cli.sys, "stderr", errors)
+
+    assert cli.main(["project"]) == 2
+
+    assert "\x1b[" in output.getvalue()
+    assert "\x1b[" not in errors.getvalue()
+    assert "Analysis error" in errors.getvalue()
+
+
+def test_limited_stdout_encoding_preserves_exit_code(monkeypatch):
+    """Escape diagnostic text that a redirected output cannot encode."""
+    result = ScanResult(
+        diagnostics=(Diagnostic("PG100", ("café.py",), "Unicode path."),),
+        errors=(),
+        files_scanned=1,
+    )
+    buffer = io.BytesIO()
+    output = io.TextIOWrapper(buffer, encoding="ascii", errors="strict")
+    errors = io.StringIO()
+    monkeypatch.setattr(cli, "scan_target", lambda *args, **kwargs: result)
+    monkeypatch.setattr(cli.sys, "stdout", output)
+    monkeypatch.setattr(cli.sys, "stderr", errors)
+
+    assert cli.main(["project"]) == 1
+
+    output.flush()
+    assert r"caf\xe9.py" in buffer.getvalue().decode("ascii")
+    assert errors.getvalue() == ""
+
+
+def test_limited_stderr_encoding_preserves_exit_code(monkeypatch):
+    """Escape analysis errors that a redirected error stream cannot encode."""
+    result = ScanResult(
+        diagnostics=(),
+        errors=(ScanError(Path("café.py"), "permission denied"),),
+        files_scanned=1,
+    )
+    output = io.StringIO()
+    buffer = io.BytesIO()
+    errors = io.TextIOWrapper(buffer, encoding="ascii", errors="strict")
+    monkeypatch.setattr(cli, "scan_target", lambda *args, **kwargs: result)
+    monkeypatch.setattr(cli.sys, "stdout", output)
+    monkeypatch.setattr(cli.sys, "stderr", errors)
+
+    assert cli.main(["project"]) == 2
+
+    errors.flush()
+    assert r"caf\xe9.py" in buffer.getvalue().decode("ascii")
+    assert "Python files scanned: 1" in output.getvalue()
 
 
 def test_module_entry_point(tmp_path, monkeypatch):
