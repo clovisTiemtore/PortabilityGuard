@@ -4,57 +4,42 @@ import argparse
 import os
 import sys
 import tokenize
+import unicodedata
 from pathlib import Path
 
-from portabilityguard.path_detector import find_absolute_paths
+from portabilityguard.diagnostics import Diagnostic, RuleId
+from portabilityguard.scanner import scan_target
 
-_EXCLUDED_DIRECTORIES = {".git", ".venv", "__pycache__"}
 
-
-def _discover_python_files(target: Path) -> list[Path]:
-    """Return Python files in deterministic order."""
-    if target.is_file():
-        if target.suffix != ".py":
-            raise ValueError(f"Expected a Python file: {target}")
-        return [target]
-
-    if not target.is_dir():
-        raise ValueError(f"Path does not exist: {target}")
-
-    def raise_walk_error(error: OSError) -> None:
-        """Propagate directory traversal errors."""
-        raise error
-
-    files: list[Path] = []
-
-    for root, directories, filenames in os.walk(
-        target, onerror=raise_walk_error, followlinks=False
-    ):
-        directories[:] = sorted(
-            directory
-            for directory in directories
-            if directory not in _EXCLUDED_DIRECTORIES
+def _escape_cli_text(value: str) -> str:
+    """Escape terminal control and Unicode formatting characters."""
+    return "".join(
+        (
+            ascii(character)[1:-1]
+            if unicodedata.category(character).startswith("C")
+            else character
         )
-
-        for filename in sorted(filenames):
-            path = Path(root) / filename
-            if path.suffix == ".py":
-                files.append(path)
-
-    return sorted(files)
+        for character in value
+    )
 
 
-def _scan_file(path: Path) -> int:
-    """Scan a Python file and return the number of findings."""
-    with tokenize.open(path) as source_file:
-        source = source_file.read()
+def _format_diagnostic(diagnostic: Diagnostic) -> str:
+    """Format a diagnostic using the existing plain CLI presentation."""
+    if (
+        diagnostic.rule_id == RuleId.ABSOLUTE_PATH.value
+        and diagnostic.subject is not None
+    ):
+        message = f"absolute path detected: {diagnostic.subject}"
+    else:
+        message = diagnostic.message
 
-    findings = find_absolute_paths(source)
+    message = _escape_cli_text(message)
+    paths = tuple(_escape_cli_text(path) for path in diagnostic.paths)
 
-    for line_number, absolute_path in findings:
-        print(f"{path}:{line_number}: " f"absolute path detected: {absolute_path}")
+    if diagnostic.line_number is None:
+        return f"{', '.join(paths)}: {message}"
 
-    return len(findings)
+    return f"{paths[0]}:{diagnostic.line_number}: {message}"
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -79,10 +64,9 @@ def main(argv: list[str] | None = None) -> int:
 
     Notes
     -----
-    The initial CLI only detects hard-coded absolute paths.
-    Python files are analyzed without executing their contents.
-    Source encodings are handled using Python's tokenize module.
-    Analysis errors take precedence over portability findings.
+    All six core portability rules are run without executing source files.
+    Source encodings are handled using Python's tokenize module. Analysis
+    errors take precedence over portability findings.
     """
     parser = argparse.ArgumentParser(
         prog="portabilityguard",
@@ -98,22 +82,24 @@ def main(argv: list[str] | None = None) -> int:
     arguments = parser.parse_args(argv)
 
     try:
-        files = _discover_python_files(arguments.target)
+        result = scan_target(
+            arguments.target,
+            walk=os.walk,
+            source_opener=tokenize.open,
+        )
     except (OSError, ValueError) as error:
-        print(f"Error: {error}", file=sys.stderr)
+        print(f"Error: {_escape_cli_text(str(error))}", file=sys.stderr)
         return 2
 
-    total_findings = 0
-    has_errors = False
+    for diagnostic in result.diagnostics:
+        print(_format_diagnostic(diagnostic))
 
-    for path in files:
-        try:
-            total_findings += _scan_file(path)
-        except (OSError, SyntaxError, UnicodeError) as error:
-            print(f"{path}: analysis error: {error}", file=sys.stderr)
-            has_errors = True
+    for error in result.errors:
+        path = _escape_cli_text(str(error.path))
+        message = _escape_cli_text(error.message)
+        print(f"{path}: analysis error: {message}", file=sys.stderr)
 
-    if has_errors:
+    if result.errors:
         return 2
 
-    return 1 if total_findings else 0
+    return 1 if result.diagnostics else 0

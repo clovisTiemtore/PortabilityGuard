@@ -20,6 +20,91 @@ def test_detect_absolute_path(tmp_path, capsys):
     assert captured.err == ""
 
 
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        ('open("notes.txt")\n', "open() uses text mode"),
+        ('import os\ncache = os.environ["APPDATA"]\n', "APPDATA"),
+        (
+            'import subprocess\nsubprocess.run(["chmod", "+x", "app"])\n',
+            "chmod",
+        ),
+        ("import os\nos.fork()\n", "os.fork"),
+    ],
+)
+def test_report_each_source_rule(tmp_path, capsys, source, expected):
+    """Report findings from every source-based diagnostic adapter."""
+    target = tmp_path / "example.py"
+    target.write_text(source, encoding="utf-8")
+
+    assert cli.main([str(target)]) == 1
+
+    captured = capsys.readouterr()
+    assert expected in captured.out
+    assert captured.err == ""
+
+
+def test_report_multiple_rule_findings_in_one_file(tmp_path, capsys):
+    """Report each independent portability rule found in one source file."""
+    target = tmp_path / "multiple.py"
+    target.write_text(
+        "import os\n"
+        "import subprocess\n"
+        'path = "/etc/hosts"\n'
+        'open("notes.txt")\n'
+        'cache = os.environ["LOCALAPPDATA"]\n'
+        'subprocess.run(["robocopy", "source", "destination"])\n'
+        "os.getuid()\n",
+        encoding="utf-8",
+    )
+
+    assert cli.main([str(target)]) == 1
+
+    output = capsys.readouterr().out
+    for marker in (
+        "/etc/hosts",
+        "open() uses text mode",
+        "LOCALAPPDATA",
+        "robocopy",
+        "os.getuid",
+    ):
+        assert marker in output
+
+
+def test_escape_control_characters_in_diagnostic_output(tmp_path, capsys):
+    """Prevent analyzed source from injecting terminal control sequences."""
+    target = tmp_path / "hostile.py"
+    target.write_text('path = "/tmp/\x1b]0;title\x07"\n', encoding="utf-8")
+
+    assert cli.main([str(target)]) == 1
+
+    output = capsys.readouterr().out
+    assert "\x1b" not in output
+    assert "\x07" not in output
+    assert r"\x1b]0;title\x07" in output
+
+
+def test_report_case_collision_from_relative_non_python_paths(
+    tmp_path, capsys, monkeypatch
+):
+    """Report PG005 for collected relative paths, including non-Python files."""
+    safe = tmp_path / "safe.py"
+    safe.write_text("value = 1\n", encoding="utf-8")
+
+    def synthetic_walk(target, *, onerror, followlinks):
+        assert followlinks is False
+        yield str(tmp_path), [], ["README.md", "readme.md", "safe.py"]
+
+    monkeypatch.setattr(cli.os, "walk", synthetic_walk)
+
+    assert cli.main([str(tmp_path)]) == 1
+
+    captured = capsys.readouterr()
+    assert "README.md" in captured.out
+    assert "readme.md" in captured.out
+    assert captured.err == ""
+
+
 def test_portable_file(tmp_path, capsys):
     """Return exit code 0 for a portable file."""
     target = tmp_path / "safe.py"
@@ -63,7 +148,7 @@ def test_recursive_scan(tmp_path, capsys):
     assert str(second) in output[1]
 
 
-@pytest.mark.parametrize("directory", [".git", ".venv", "__pycache__"])
+@pytest.mark.parametrize("directory", [".git", ".venv", "venv", "__pycache__"])
 def test_excluded_directories(tmp_path, capsys, directory):
     """Ignore Python files inside excluded directories."""
     excluded = tmp_path / directory
@@ -147,6 +232,26 @@ def test_directory_walk_error(tmp_path, capsys, monkeypatch):
 
     assert cli.main([str(tmp_path)]) == 2
     assert "Permission denied" in capsys.readouterr().err
+
+
+def test_directory_walk_error_does_not_discard_other_analysis(
+    tmp_path, capsys, monkeypatch
+):
+    """Keep scanning discovered files after a recoverable traversal error."""
+    valid = tmp_path / "valid.py"
+    valid.write_text('path = "/tmp/data.txt"\n', encoding="utf-8")
+
+    def partial_walk(target, *, onerror, followlinks):
+        onerror(PermissionError(13, "Permission denied", str(tmp_path / "blocked")))
+        yield str(tmp_path), [], ["valid.py"]
+
+    monkeypatch.setattr(cli.os, "walk", partial_walk)
+
+    assert cli.main([str(tmp_path)]) == 2
+
+    captured = capsys.readouterr()
+    assert "absolute path detected: /tmp/data.txt" in captured.out
+    assert "Permission denied" in captured.err
 
 
 def test_declared_source_encoding(tmp_path, capsys):
