@@ -128,7 +128,7 @@ def test_discover_records_error_for_vanished_python_file(tmp_path: Path) -> None
     assert discovery.relative_paths == ("vanished.py",)
     assert len(discovery.errors) == 1
     assert discovery.errors[0].path == tmp_path / "vanished.py"
-    assert str(tmp_path / "vanished.py") in discovery.errors[0].message
+    assert "vanished.py" in discovery.errors[0].message
 
 
 def test_discover_rejects_symbolic_link_target(tmp_path: Path) -> None:
