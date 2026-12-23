@@ -78,10 +78,14 @@ class ScanResult:
         Deterministically ordered findings from the six core rules.
     errors : tuple of ScanError
         Deterministically ordered discovery and source-analysis errors.
+    files_scanned : int, optional
+        Number of discovered regular Python files whose analysis was attempted,
+        including files that produced reading, decoding, or parsing errors.
     """
 
     diagnostics: tuple[Diagnostic, ...]
     errors: tuple[ScanError, ...]
+    files_scanned: int = 0
 
 
 def _error_sort_key(error: ScanError) -> tuple[str, str, str]:
@@ -316,4 +320,5 @@ def scan_target(
     return ScanResult(
         diagnostics=sort_diagnostics(diagnostics),
         errors=tuple(sorted(set(errors), key=_error_sort_key)),
+        files_scanned=len(discovery.python_files),
     )

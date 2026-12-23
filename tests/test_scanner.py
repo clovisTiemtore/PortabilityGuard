@@ -248,6 +248,7 @@ def test_scan_collects_multiple_findings_from_multiple_files(tmp_path: Path) -> 
 
     result = scan_target(tmp_path)
 
+    assert result.files_scanned == 2
     assert result.errors == ()
     assert [diagnostic.rule_id for diagnostic in result.diagnostics] == [
         RuleId.ABSOLUTE_PATH.value,
@@ -321,6 +322,7 @@ def test_scan_continues_after_syntax_and_encoding_errors(tmp_path: Path) -> None
 
     result = scan_target(tmp_path)
 
+    assert result.files_scanned == 3
     assert [diagnostic.rule_id for diagnostic in result.diagnostics] == [
         RuleId.MISSING_ENCODING.value
     ]
@@ -439,6 +441,7 @@ def test_scanner_does_not_execute_analyzed_source(tmp_path: Path) -> None:
 
     result = scan_target(target)
 
+    assert result.files_scanned == 1
     assert result.errors == ()
     assert [diagnostic.rule_id for diagnostic in result.diagnostics] == [
         RuleId.ABSOLUTE_PATH.value
