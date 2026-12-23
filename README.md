@@ -24,6 +24,8 @@ Requires Python 3.10 or later.
   Python OS API calls.
 - `find_case_insensitive_collisions(paths)` groups relative paths that can
   collide on case-insensitive filesystems.
+- The command-line scanner runs all six rules against one Python file or a
+  complete project without executing the analyzed code.
 
 ## Installation
 
@@ -271,12 +273,20 @@ Example output:
 my_project/config.py:4: absolute path detected: /home/alice/data.csv
 ```
 
-The initial CLI detects hard-coded absolute paths.
-Directory scans recursively discover Python files, excluding
-`.git`, `.venv`, and `__pycache__`.
+The unified scanner runs `PG001` through `PG006`. Source-based rules analyze
+every discovered Python file. For `PG005`, directory scans also collect the
+relative paths of directories and non-Python files, so project-name collisions
+are detected independently of the host filesystem's case sensitivity.
 
-Python source encodings are respected. Analyzed code is never executed.
-Findings are printed to standard output and errors to standard error.
+Directory scans are recursive and exclude `.git`, `.venv`, `venv`, and
+`__pycache__`. Symbolic links are skipped and never followed. Python sources
+are opened with `tokenize.open()`, which respects declared source encodings.
+Analyzed files are never executed or modified.
+
+Diagnostics are printed to standard output in deterministic path, line, and
+rule order. Discovery, reading, decoding, and syntax errors are printed to
+standard error. A recoverable error in one path does not prevent independent
+files or the available path inventory from being analyzed.
 
 ### Exit codes
 
@@ -287,7 +297,6 @@ Findings are printed to standard output and errors to standard error.
 | `2` | Command, filesystem, or analysis error. |
 
 Analysis errors take precedence over portability findings.
-Other detectors will be integrated in a future enhancement.
 
 ## Testing
 

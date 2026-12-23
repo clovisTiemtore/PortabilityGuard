@@ -33,6 +33,11 @@ This file records notable changes to PortabilityGuard and follows
   with recursive discovery, absolute-path detection, error handling,
   and documented exit codes.
   ([#9](https://github.com/clovisTiemtore/PortabilityGuard/issues/9))
+- Added a unified command-line scanner that runs all six core diagnostic
+  adapters, inventories relative file and directory paths for case-collision
+  checks, skips excluded directories and symbolic links, and continues after
+  recoverable analysis errors.
+  ([#29](https://github.com/clovisTiemtore/PortabilityGuard/issues/29))
 - Added detection of platform-specific Python OS API calls
   (`os.startfile()`, `os.fork()`, and `os.getuid()`), with line
   numbers, platforms, and suggested resolutions.
