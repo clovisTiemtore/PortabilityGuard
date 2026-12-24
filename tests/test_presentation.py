@@ -15,6 +15,7 @@ from portabilityguard.presentation import (
     format_diagnostic,
     format_errors,
     format_report,
+    format_rule_list,
     should_use_color,
     write_cli_text,
 )
@@ -77,6 +78,18 @@ def test_format_diagnostic_has_readable_core_rule_title(
     )
 
     assert title in format_diagnostic(diagnostic, color=False)
+
+
+def test_format_rule_list_uses_catalog_order_and_descriptions() -> None:
+    assert format_rule_list(color=False) == (
+        "Available rules\n"
+        "  PG001  Hard-coded absolute path\n"
+        "  PG002  Missing file encoding\n"
+        "  PG003  Platform-specific environment variable\n"
+        "  PG004  Platform-specific command\n"
+        "  PG005  Case-insensitive path collision\n"
+        "  PG006  Platform-specific OS API call"
+    )
 
 
 def test_format_diagnostic_displays_platform() -> None:

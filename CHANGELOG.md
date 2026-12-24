@@ -50,6 +50,14 @@ This file records notable changes to PortabilityGuard and follows
   Virtual Terminal processing, and limited output encodings use safe backslash
   escapes rather than interrupting the command.
   ([#31](https://github.com/clovisTiemtore/PortabilityGuard/issues/31))
+- Added a central extensible rule catalog and CLI options to select or ignore
+  rules, list the catalog without a target, and exclude additional relative
+  files or directories before discovery and PG005 path collection. Added
+  deterministic JSON reports with structured diagnostics, complete PG005 path
+  groups, recoverable errors, exact counters, explicit null fields, and valid
+  error documents for invalid scan targets. Scans with no active source rule
+  do not read Python files and report zero files scanned.
+  ([#32](https://github.com/clovisTiemtore/PortabilityGuard/issues/32))
 
 ### Changed
 

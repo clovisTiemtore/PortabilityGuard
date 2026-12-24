@@ -7,14 +7,18 @@ import tokenize
 from importlib.metadata import version
 from pathlib import Path
 
+from portabilityguard.configuration import ConfigurationError, build_scan_configuration
+from portabilityguard.json_output import format_json_report
 from portabilityguard.presentation import (
+    escape_cli_text,
     format_command_error,
     format_errors,
     format_report,
+    format_rule_list,
     should_use_color,
     write_cli_text,
 )
-from portabilityguard.scanner import scan_target
+from portabilityguard.scanner import ScanError, ScanResult, scan_target
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -34,11 +38,46 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Disable terminal colors.",
     )
     parser.add_argument(
+        "--select",
+        metavar="RULES",
+        help="Run only the comma-separated rule identifiers.",
+    )
+    parser.add_argument(
+        "--ignore",
+        metavar="RULES",
+        help="Disable comma-separated rules after selection.",
+    )
+    parser.add_argument(
+        "--list-rules",
+        action="store_true",
+        help="List available rule identifiers and exit.",
+    )
+    parser.add_argument(
+        "--exclude",
+        metavar="PATHS",
+        help="Exclude comma-separated relative files or directories.",
+    )
+    parser.add_argument(
+        "--format",
+        dest="output_format",
+        choices=("text", "json"),
+        default="text",
+        help="Select text (default) or JSON output.",
+    )
+    parser.add_argument(
         "target",
+        nargs="?",
         type=Path,
         help="Python file or directory to analyze.",
     )
     return parser
+
+
+def _exit_code(result: ScanResult) -> int:
+    """Return the stable CLI exit code for a scan result."""
+    if result.errors:
+        return 2
+    return 1 if result.diagnostics else 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -67,29 +106,68 @@ def main(argv: list[str] | None = None) -> int:
     Source encodings are handled using Python's tokenize module. Analysis
     errors take precedence over portability findings.
     """
-    arguments = _build_parser().parse_args(argv)
-    output_color = should_use_color(sys.stdout, disabled=arguments.no_color)
-    error_color = should_use_color(sys.stderr, disabled=arguments.no_color)
+    parser = _build_parser()
+    arguments = parser.parse_args(argv)
+
+    if arguments.list_rules and arguments.output_format == "json":
+        parser.error("--list-rules cannot be combined with --format json")
+
+    try:
+        configuration = build_scan_configuration(
+            select=arguments.select,
+            ignore=arguments.ignore,
+            exclude=arguments.exclude,
+        )
+    except ConfigurationError as error:
+        parser.error(escape_cli_text(str(error)))
+
+    if arguments.list_rules:
+        output_color = should_use_color(sys.stdout, disabled=arguments.no_color)
+        write_cli_text(sys.stdout, format_rule_list(color=output_color))
+        return 0
+
+    if arguments.target is None:
+        parser.error("the following arguments are required: target")
 
     try:
         result = scan_target(
             arguments.target,
             walk=os.walk,
             source_opener=tokenize.open,
+            configuration=configuration,
         )
     except (OSError, ValueError) as error:
+        if arguments.output_format == "json":
+            result = ScanResult(
+                diagnostics=(),
+                errors=(ScanError(arguments.target, str(error)),),
+                files_scanned=0,
+            )
+            write_cli_text(
+                sys.stdout,
+                format_json_report(arguments.target, result),
+            )
+            return 2
+
+        error_color = should_use_color(sys.stderr, disabled=arguments.no_color)
         write_cli_text(
             sys.stderr,
             format_command_error(str(error), color=error_color),
         )
         return 2
 
+    if arguments.output_format == "json":
+        write_cli_text(
+            sys.stdout,
+            format_json_report(arguments.target, result),
+        )
+        return _exit_code(result)
+
+    output_color = should_use_color(sys.stdout, disabled=arguments.no_color)
+    error_color = should_use_color(sys.stderr, disabled=arguments.no_color)
     write_cli_text(sys.stdout, format_report(result, color=output_color))
 
     if result.errors:
         write_cli_text(sys.stderr, format_errors(result.errors, color=error_color))
 
-    if result.errors:
-        return 2
-
-    return 1 if result.diagnostics else 0
+    return _exit_code(result)
