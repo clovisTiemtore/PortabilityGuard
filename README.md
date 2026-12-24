@@ -28,6 +28,8 @@ Requires Python 3.10 or later.
   complete project without executing the analyzed code.
 - The installable `portabilityguard` command presents structured diagnostics,
   suggested resolutions, terminal-aware colors, and exact scan counters.
+- CLI rule selection and path exclusions limit a scan before detector
+  execution, while deterministic JSON output supports automated consumers.
 
 ## Installation
 
@@ -272,6 +274,10 @@ portabilityguard ./my_project
 portabilityguard --help
 portabilityguard --version
 portabilityguard --no-color ./my_project
+portabilityguard --list-rules
+portabilityguard --select PG001,PG002 --ignore PG002 ./my_project
+portabilityguard --exclude build,dist,generated/api ./my_project
+portabilityguard --format json ./my_project
 ```
 
 The equivalent module form is also supported:
@@ -303,16 +309,46 @@ are detected independently of the host filesystem's case sensitivity. A PG005
 finding is displayed as one diagnostic containing every relative path in the
 collision group.
 
-Directory scans are recursive and exclude `.git`, `.venv`, `venv`, and
-`__pycache__`. Symbolic links are skipped and never followed. Python sources
-are opened with `tokenize.open()`, which respects declared source encodings.
-Analyzed files are never executed or modified.
+Use `--list-rules` to display the ordered identifiers and descriptions without
+providing a scan target. The rule catalog is also the single source used by
+the scanner and text presentation. Its definitions accept string identifiers
+and source- or path-based adapters so rules in the reserved `PG100`–`PG104`
+range can be integrated later; those external detectors are not implemented or
+enabled yet. Rule listing is text-only, so combining `--list-rules` with
+`--format json` is rejected.
 
-Diagnostics are printed to standard output in deterministic path, line, and
-rule order, followed by a summary. Discovery, reading, decoding, and syntax
-errors are printed to standard error, while their count remains visible in the
-standard-output summary. A recoverable error in one path does not prevent
-independent files or the available path inventory from being analyzed.
+`--select` accepts a comma-separated list and enables only those rules. When it
+is omitted, all current catalog rules are selected. `--ignore` is applied after
+selection and therefore has priority. Disabling every rule is valid and does
+not reactivate the defaults. Only enabled adapters run.
+
+Directory scans are recursive and exclude `.git`, `.venv`, `venv`, and
+`__pycache__`. Symbolic links are skipped and never followed. On Windows,
+directory reparse points such as NTFS junctions are skipped as well. Python
+sources are opened with `tokenize.open()`, which respects declared source
+encodings. Analyzed files are never executed or modified.
+
+`--exclude` adds comma-separated, relative file or directory exclusions. The
+values are trimmed, backslashes are normalized to forward slashes, and
+duplicates are ignored. A one-component value such as `build` matches that
+exact path component at any depth, whether it names a file or directory. A
+multi-component value such as `generated/api` matches that exact root-relative
+path and all its descendants. Matching is literal and case-sensitive: glob
+characters have no special meaning, and `build` does not match `Build`.
+Absolute paths, `.` and parent traversal with `..` are rejected. Additional
+Windows drive-qualified values such as `C:\build` and `C:build` are also
+rejected because they are not target-relative. Additional exclusions are
+applied before recursion, Python-file discovery, and the relative path
+inventory, so excluded paths cannot produce PG005 findings. The four default
+exclusions remain directory-only and are always active.
+
+In the default `--format text` mode, diagnostics are printed to standard output
+in deterministic path, line, and rule order, followed by a summary. Discovery,
+reading, decoding, and syntax errors are printed to standard error, while their
+count remains visible in the standard-output summary. A recoverable error in
+one path does not prevent independent files or the available path inventory
+from being analyzed. Explicit `--format text` output is identical to the
+default output.
 
 `Python files scanned` counts regular `.py` files discovered and selected for
 analysis. A file remains in this count when its analysis was attempted but
@@ -320,7 +356,34 @@ reading, decoding, or parsing failed. Non-Python files, excluded directories,
 symbolic links, special files, and paths that disappear before they can be
 selected are not counted. `Portability issues` counts diagnostics, so one
 PG005 collision group counts as one issue. `Analysis errors` counts recoverable
-discovery and source-analysis errors.
+discovery and source-analysis errors. When no source-based rule is enabled —
+including a PG005-only scan or a scan with every rule ignored — Python sources
+are not read and `Python files scanned` is `0`.
+
+With `--format json`, stdout contains exactly one JSON document and stderr
+remains empty for completed scans, including recoverable analysis errors. ANSI
+colors and supplemental text are never emitted. The document contains the
+target, `files_scanned`, ordered structured diagnostics, ordered errors, and a
+summary with all three counters. Every diagnostic includes `rule_id`, `paths`,
+`message`, `line_number`, `platform`, `suggestion`, and `subject`; unavailable
+fields are JSON `null`, and every path in a PG005 collision is retained. The
+JSON is deterministic and safely represents Unicode. An inaccessible,
+unsupported, or nonexistent target also produces this valid schema with an
+error entry and exit code `2`.
+
+```json
+{
+  "diagnostics": [],
+  "errors": [],
+  "files_scanned": 1,
+  "summary": {
+    "analysis_errors": 0,
+    "files_scanned": 1,
+    "portability_issues": 0
+  },
+  "target": "example.py"
+}
+```
 
 Colors are enabled only when the corresponding output stream is an interactive
 terminal. On Windows, Virtual Terminal processing must also be available or

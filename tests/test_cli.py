@@ -1,6 +1,7 @@
 """Tests for the PortabilityGuard command-line interface."""
 
 import io
+import json
 import runpy
 import sys
 from importlib.metadata import version
@@ -9,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from portabilityguard import cli, presentation
-from portabilityguard.diagnostics import Diagnostic
+from portabilityguard.diagnostics import Diagnostic, RuleId
 from portabilityguard.scanner import ScanError, ScanResult
 
 
@@ -339,6 +340,257 @@ def test_help(capsys):
     assert "usage:" in output
     assert "--version" in output
     assert "--no-color" in output
+    assert "--select" in output
+    assert "--ignore" in output
+    assert "--list-rules" in output
+    assert "--exclude" in output
+    assert "--format" in output
+
+
+def test_list_rules_does_not_require_or_scan_a_target(capsys, monkeypatch):
+    """List the central rule catalog without invoking discovery."""
+
+    def forbidden_scan(*args, **kwargs):
+        pytest.fail("the scanner must not run for --list-rules")
+
+    monkeypatch.setattr(cli, "scan_target", forbidden_scan)
+
+    assert cli.main(["--list-rules"]) == 0
+
+    captured = capsys.readouterr()
+    assert captured.out == (
+        "Available rules\n"
+        "  PG001  Hard-coded absolute path\n"
+        "  PG002  Missing file encoding\n"
+        "  PG003  Platform-specific environment variable\n"
+        "  PG004  Platform-specific command\n"
+        "  PG005  Case-insensitive path collision\n"
+        "  PG006  Platform-specific OS API call\n"
+    )
+    assert captured.err == ""
+
+
+def test_list_rules_rejects_json_format(capsys):
+    """Reject an undefined JSON catalog schema explicitly."""
+    with pytest.raises(SystemExit) as error:
+        cli.main(["--list-rules", "--format", "json"])
+
+    assert error.value.code == 2
+    assert (
+        "--list-rules cannot be combined with --format json" in capsys.readouterr().err
+    )
+
+
+def test_list_rules_still_validates_configuration_options(capsys):
+    """Reject invalid scan options even when catalog listing needs no target."""
+    with pytest.raises(SystemExit) as error:
+        cli.main(["--list-rules", "--select", "PG999"])
+
+    assert error.value.code == 2
+    assert "Unknown rule identifier(s): PG999" in capsys.readouterr().err
+
+
+def test_rule_selection_and_ignore_priority(tmp_path, capsys):
+    """Run only selected rules and apply ignored identifiers last."""
+    target = tmp_path / "sample.py"
+    target.write_text('path = "/etc/hosts"\nopen("notes.txt")\n', encoding="utf-8")
+
+    assert (
+        cli.main(
+            [
+                "--select",
+                "PG001,PG002",
+                "--ignore",
+                "PG001",
+                str(target),
+            ]
+        )
+        == 1
+    )
+
+    output = capsys.readouterr().out
+    assert "PG002" in output
+    assert "PG001" not in output
+    assert "/etc/hosts" not in output
+
+
+def test_ignoring_all_rules_keeps_empty_configuration(tmp_path, capsys):
+    """Do not reactivate defaults when every rule is ignored."""
+    target = tmp_path / "invalid.py"
+    target.write_text("def broken(:\n", encoding="utf-8")
+    ignored = ",".join(rule.value for rule in RuleId)
+
+    assert cli.main(["--ignore", ignored, str(target)]) == 0
+
+    captured = capsys.readouterr()
+    assert "Python files scanned: 0" in captured.out
+    assert "Portability issues:    0" in captured.out
+    assert "Analysis errors:       0" in captured.out
+    assert captured.err == ""
+
+
+def test_invalid_rule_identifiers_are_explicit(capsys):
+    """Reject every unknown selected or ignored identifier together."""
+    with pytest.raises(SystemExit) as error:
+        cli.main(["--select", "PG999", "--ignore", "PG998", "project"])
+
+    assert error.value.code == 2
+    message = capsys.readouterr().err
+    assert "Unknown rule identifier(s): PG998, PG999" in message
+    assert "Available rules: PG001, PG002, PG003, PG004, PG005, PG006" in message
+
+
+def test_invalid_rule_identifier_cannot_inject_terminal_controls(capsys):
+    """Escape control characters before argparse writes an option error."""
+    with pytest.raises(SystemExit) as error:
+        cli.main(["--select", "PG999\x1b[2J\nINJECTED", "project"])
+
+    assert error.value.code == 2
+    message = capsys.readouterr().err
+    assert "\x1b" not in message
+    assert r"PG999\x1b[2J\nINJECTED" in message
+
+
+def test_cli_exclusions_apply_before_pg005(tmp_path, capsys, monkeypatch):
+    """Remove an excluded file from path collision input."""
+    safe = tmp_path / "safe.py"
+    safe.write_text("value = 1\n", encoding="utf-8")
+
+    def synthetic_walk(target, *, onerror, followlinks):
+        yield str(tmp_path), [], ["README.md", "readme.md", "safe.py"]
+
+    monkeypatch.setattr(cli.os, "walk", synthetic_walk)
+
+    assert cli.main(["--exclude", "readme.md", str(tmp_path)]) == 0
+
+    output = capsys.readouterr().out
+    assert "PG005" not in output
+    assert "Portability issues:    0" in output
+
+
+def test_explicit_text_format_preserves_default_output(tmp_path, capsys):
+    """Keep the historical report byte-for-byte as the text default."""
+    target = tmp_path / "safe.py"
+    target.write_text("value = 1\n", encoding="utf-8")
+
+    assert cli.main([str(target)]) == 0
+    default = capsys.readouterr()
+    assert cli.main(["--format", "text", str(target)]) == 0
+    explicit = capsys.readouterr()
+
+    assert explicit == default
+
+
+@pytest.mark.parametrize(
+    ("result", "expected_code"),
+    [
+        (ScanResult((), (), 1), 0),
+        (ScanResult((Diagnostic("PG100", ("é.py",), "Issue."),), (), 1), 1),
+        (ScanResult((), (ScanError(Path("cassé.py"), "invalid syntax"),), 1), 2),
+    ],
+)
+def test_json_format_is_the_only_stdout_document(
+    monkeypatch, capsys, result, expected_code
+):
+    """Emit one parseable JSON document for every completed exit status."""
+    monkeypatch.setattr(cli, "scan_target", lambda *args, **kwargs: result)
+
+    assert cli.main(["--format", "json", "projet-é"]) == expected_code
+
+    captured = capsys.readouterr()
+    payload = json.loads(captured.out)
+    assert payload["target"] == "projet-é"
+    assert payload["files_scanned"] == result.files_scanned
+    assert payload["summary"]["portability_issues"] == len(result.diagnostics)
+    assert payload["summary"]["analysis_errors"] == len(result.errors)
+    assert "\x1b[" not in captured.out
+    assert captured.err == ""
+
+
+def test_json_format_reports_missing_target_as_valid_json(tmp_path, capsys):
+    """Represent target-validation failures with the same JSON schema."""
+    target = tmp_path / "missing.py"
+
+    assert cli.main(["--format", "json", str(target)]) == 2
+
+    captured = capsys.readouterr()
+    payload = json.loads(captured.out)
+    assert payload["target"] == str(target)
+    assert payload["files_scanned"] == 0
+    assert payload["diagnostics"] == []
+    assert payload["errors"][0]["path"] == str(target)
+    assert "Path does not exist" in payload["errors"][0]["message"]
+    assert payload["summary"]["analysis_errors"] == 1
+    assert captured.err == ""
+
+
+def test_json_format_reports_target_os_error_as_valid_json(monkeypatch, capsys):
+    """Serialize an inaccessible target failure without stderr text."""
+
+    def inaccessible_target(*args, **kwargs):
+        raise PermissionError("Permission denied")
+
+    monkeypatch.setattr(cli, "scan_target", inaccessible_target)
+
+    assert cli.main(["--format", "json", "blocked"]) == 2
+
+    captured = capsys.readouterr()
+    payload = json.loads(captured.out)
+    assert payload["target"] == "blocked"
+    assert payload["errors"] == [{"path": "blocked", "message": "Permission denied"}]
+    assert captured.err == ""
+
+
+def test_json_format_preserves_every_pg005_path(tmp_path, capsys, monkeypatch):
+    """Keep the complete collision group through CLI JSON integration."""
+    safe = tmp_path / "safe.py"
+    safe.write_text("value = 1\n", encoding="utf-8")
+
+    def synthetic_walk(target, *, onerror, followlinks):
+        yield str(tmp_path), [], ["README.md", "readme.md", "safe.py"]
+
+    monkeypatch.setattr(cli.os, "walk", synthetic_walk)
+
+    assert cli.main(["--format", "json", str(tmp_path)]) == 1
+
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["diagnostics"][0]["rule_id"] == "PG005"
+    assert payload["diagnostics"][0]["paths"] == ["README.md", "readme.md"]
+
+
+def test_select_disables_pg005_even_when_collision_exists(
+    tmp_path, capsys, monkeypatch
+):
+    """Do not run the path adapter unless PG005 is active."""
+    safe = tmp_path / "safe.py"
+    safe.write_text("value = 1\n", encoding="utf-8")
+
+    def synthetic_walk(target, *, onerror, followlinks):
+        yield str(tmp_path), [], ["README.md", "readme.md", "safe.py"]
+
+    monkeypatch.setattr(cli.os, "walk", synthetic_walk)
+
+    assert cli.main(["--format", "json", "--select", "PG001", str(tmp_path)]) == 0
+
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["files_scanned"] == 1
+    assert payload["diagnostics"] == []
+
+
+def test_json_format_never_enables_terminal_colors(tmp_path, monkeypatch):
+    """Keep machine output free of ANSI escapes even on a TTY."""
+    target = tmp_path / "issue.py"
+    target.write_text('path = "/etc/hosts"\n', encoding="utf-8")
+    output = FakeOutput(is_terminal=True)
+    errors = FakeOutput(is_terminal=True)
+    monkeypatch.setattr(cli.sys, "stdout", output)
+    monkeypatch.setattr(cli.sys, "stderr", errors)
+
+    assert cli.main(["--format", "json", str(target)]) == 1
+
+    assert json.loads(output.getvalue())["diagnostics"][0]["rule_id"] == "PG001"
+    assert "\x1b[" not in output.getvalue()
+    assert errors.getvalue() == ""
 
 
 def test_version(capsys):

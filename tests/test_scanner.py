@@ -4,11 +4,14 @@ import io
 import os
 import tokenize
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 import portabilityguard.scanner as scanner
+from portabilityguard.configuration import ScanConfiguration, build_scan_configuration
 from portabilityguard.diagnostics import Diagnostic, RuleId
+from portabilityguard.rules import RULES_BY_ID, RuleDefinition
 from portabilityguard.scanner import (
     discover_paths,
     read_python_source,
@@ -67,6 +70,70 @@ def test_discover_project_collects_relative_files_and_directories(
     assert discovery.errors == ()
 
 
+def test_discover_applies_additional_exclusions_before_collecting_paths(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "build").mkdir()
+    (tmp_path / "build" / "ignored.py").write_text("value = 1\n", encoding="utf-8")
+    (tmp_path / "package" / "build").mkdir(parents=True)
+    (tmp_path / "package" / "build" / "ignored.txt").write_text(
+        "ignored\n", encoding="utf-8"
+    )
+    (tmp_path / "generated" / "api").mkdir(parents=True)
+    (tmp_path / "generated" / "api" / "ignored.py").write_text(
+        "value = 1\n", encoding="utf-8"
+    )
+    visible = tmp_path / "generated" / "apis" / "visible.py"
+    visible.parent.mkdir(parents=True)
+    visible.write_text("value = 1\n", encoding="utf-8")
+    (tmp_path / "skip.py").write_text("value = 1\n", encoding="utf-8")
+
+    discovery = discover_paths(
+        tmp_path,
+        excluded_paths=("build", "generated/api", "skip.py"),
+    )
+
+    assert discovery.python_files == (visible,)
+    assert discovery.relative_paths == (
+        "generated",
+        "generated/apis",
+        "generated/apis/visible.py",
+        "package",
+    )
+
+
+def test_discover_can_exclude_a_direct_python_target(tmp_path: Path) -> None:
+    target = tmp_path / "ignored.py"
+    target.write_text("value = 1\n", encoding="utf-8")
+
+    discovery = discover_paths(target, excluded_paths=("ignored.py",))
+
+    assert discovery.python_files == ()
+    assert discovery.relative_paths == ()
+    assert discovery.errors == ()
+
+
+def test_discover_defensively_skips_excluded_root_from_custom_walker(
+    tmp_path: Path,
+) -> None:
+    excluded_root = tmp_path / "generated" / "api"
+
+    def stubborn_walk(target, *, onerror, followlinks):
+        directories = ["nested"]
+        yield str(excluded_root), directories, ["ignored.py"]
+        assert directories == []
+
+    discovery = discover_paths(
+        tmp_path,
+        walk=stubborn_walk,
+        excluded_paths=("generated/api",),
+    )
+
+    assert discovery.python_files == ()
+    assert discovery.relative_paths == ()
+    assert discovery.errors == ()
+
+
 @pytest.mark.parametrize("directory", [".git", ".venv", "venv", "__pycache__"])
 def test_discover_excludes_directory_and_its_paths(
     tmp_path: Path, directory: str
@@ -103,6 +170,45 @@ def test_discover_avoids_file_and_directory_symbolic_links(tmp_path: Path) -> No
 
     assert discovery.python_files == (real_file,)
     assert discovery.relative_paths == ("real", "real/module.py")
+
+
+@pytest.mark.parametrize(
+    ("attributes", "expected"),
+    [
+        (scanner.stat.FILE_ATTRIBUTE_REPARSE_POINT, True),
+        (0, False),
+    ],
+)
+def test_windows_reparse_points_are_treated_as_link_like_directories(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    attributes: int,
+    expected: bool,
+) -> None:
+    directory = tmp_path / "directory"
+    monkeypatch.setattr(Path, "is_symlink", lambda self: False)
+    monkeypatch.setattr(
+        Path,
+        "lstat",
+        lambda self: SimpleNamespace(st_file_attributes=attributes),
+    )
+
+    assert scanner._is_link_like_directory(directory, is_windows=True) is expected
+
+
+def test_unavailable_windows_reparse_metadata_is_not_treated_as_a_link(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    directory = tmp_path / "vanished"
+    monkeypatch.setattr(Path, "is_symlink", lambda self: False)
+
+    def fail_lstat(self):
+        raise FileNotFoundError(str(self))
+
+    monkeypatch.setattr(Path, "lstat", fail_lstat)
+
+    assert scanner._is_link_like_directory(directory, is_windows=True) is False
 
 
 def test_discover_does_not_analyze_special_python_file(tmp_path: Path) -> None:
@@ -235,6 +341,20 @@ def test_run_source_adapters_integrates_every_source_rule() -> None:
     assert {diagnostic.paths for diagnostic in diagnostics} == {("sample.py",)}
 
 
+def test_run_source_adapters_executes_only_selected_source_rules() -> None:
+    source = 'path = "/etc/hosts"\nopen("notes.txt")\n'
+
+    diagnostics = run_source_adapters(
+        source,
+        "sample.py",
+        rules=(RULES_BY_ID[RuleId.MISSING_ENCODING.value],),
+    )
+
+    assert [diagnostic.rule_id for diagnostic in diagnostics] == [
+        RuleId.MISSING_ENCODING.value
+    ]
+
+
 def test_scan_collects_multiple_findings_from_multiple_files(tmp_path: Path) -> None:
     package = tmp_path / "package"
     package.mkdir()
@@ -288,6 +408,83 @@ def test_scan_detects_case_collisions_in_directories_and_non_python_files(
         ("Data", "data"),
         ("README.md", "readme.md"),
     ]
+
+
+def test_scan_exclusions_remove_paths_from_case_collision_analysis(
+    tmp_path: Path,
+) -> None:
+    def synthetic_walk(target, *, onerror, followlinks):
+        yield str(tmp_path), ["Build", "build", "Data", "data"], [
+            "README.md",
+            "readme.md",
+        ]
+
+    configuration = build_scan_configuration(exclude="build,readme.md")
+
+    result = scan_target(tmp_path, walk=synthetic_walk, configuration=configuration)
+
+    assert [diagnostic.paths for diagnostic in result.diagnostics] == [("Data", "data")]
+
+
+def test_scan_path_rule_does_not_read_python_sources(tmp_path: Path) -> None:
+    target = tmp_path / "module.py"
+    target.write_text("def broken(:\n", encoding="utf-8")
+    configuration = ScanConfiguration(rules=(RULES_BY_ID[RuleId.CASE_COLLISION.value],))
+
+    def forbidden_open(path):
+        pytest.fail(f"source opener called for {path}")
+
+    result = scan_target(
+        tmp_path,
+        source_opener=forbidden_open,
+        configuration=configuration,
+    )
+
+    assert result.files_scanned == 0
+    assert result.diagnostics == ()
+    assert result.errors == ()
+
+
+def test_scan_with_no_active_rules_does_not_analyze_python_files(
+    tmp_path: Path,
+) -> None:
+    target = tmp_path / "module.py"
+    target.write_text("def broken(:\n", encoding="utf-8")
+
+    def forbidden_open(path):
+        pytest.fail(f"source opener called for {path}")
+
+    result = scan_target(
+        tmp_path,
+        source_opener=forbidden_open,
+        configuration=ScanConfiguration(rules=()),
+    )
+
+    assert result == scanner.ScanResult(diagnostics=(), errors=(), files_scanned=0)
+
+
+def test_scan_executes_a_future_external_source_rule(tmp_path: Path) -> None:
+    target = tmp_path / "module.py"
+    target.write_text("value = 1\n", encoding="utf-8")
+
+    def diagnose_future(source: str, path: Path) -> list[Diagnostic]:
+        assert source == "value = 1\n"
+        return [Diagnostic("PG100", (str(path),), "Future diagnostic")]
+
+    configuration = ScanConfiguration(
+        rules=(
+            RuleDefinition(
+                rule_id="PG100",
+                description="Future diagnostic",
+                source_adapter=diagnose_future,
+            ),
+        )
+    )
+
+    result = scan_target(target, configuration=configuration)
+
+    assert result.files_scanned == 1
+    assert [diagnostic.rule_id for diagnostic in result.diagnostics] == ["PG100"]
 
 
 def test_scan_continues_after_read_error(tmp_path: Path) -> None:

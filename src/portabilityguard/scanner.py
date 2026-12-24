@@ -8,29 +8,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TextIO
 
-from portabilityguard.diagnostic_adapters import (
-    diagnose_absolute_paths,
-    diagnose_case_insensitive_collisions,
-    diagnose_missing_encodings,
-    diagnose_platform_specific_commands,
-    diagnose_platform_specific_env_vars,
-    diagnose_platform_specific_os_calls,
-)
+from portabilityguard.configuration import ScanConfiguration
 from portabilityguard.diagnostics import Diagnostic
+from portabilityguard.rules import RULES, RuleDefinition
 
 _EXCLUDED_DIRECTORIES = frozenset({".git", ".venv", "venv", "__pycache__"})
 
 WalkFunction = Callable[..., Iterable[tuple[str, list[str], list[str]]]]
 SourceOpener = Callable[[Path], TextIO]
-SourceAdapter = Callable[[str, Path], list[Diagnostic]]
-
-_SOURCE_ADAPTERS: tuple[SourceAdapter, ...] = (
-    diagnose_absolute_paths,
-    diagnose_missing_encodings,
-    diagnose_platform_specific_env_vars,
-    diagnose_platform_specific_commands,
-    diagnose_platform_specific_os_calls,
-)
 
 
 @dataclass(frozen=True)
@@ -94,8 +79,42 @@ def _error_sort_key(error: ScanError) -> tuple[str, str, str]:
     return (path.casefold(), path, error.message)
 
 
+def _is_excluded(relative_path: str, excluded_paths: tuple[str, ...]) -> bool:
+    """Return whether an additional exclusion matches a relative path."""
+    parts = relative_path.split("/")
+    return any(
+        ("/" not in exclusion and exclusion in parts)
+        or relative_path == exclusion
+        or relative_path.startswith(f"{exclusion}/")
+        for exclusion in excluded_paths
+    )
+
+
+def _is_link_like_directory(
+    path: Path,
+    *,
+    is_windows: bool | None = None,
+) -> bool:
+    """Return whether a directory is a symbolic link or Windows reparse point."""
+    if path.is_symlink():
+        return True
+    if is_windows is None:
+        is_windows = os.name == "nt"
+    if not is_windows:
+        return False
+
+    try:
+        attributes = path.lstat().st_file_attributes
+    except (AttributeError, OSError):
+        return False
+    return bool(attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+
+
 def discover_paths(
-    target: Path, *, walk: WalkFunction | None = None
+    target: Path,
+    *,
+    walk: WalkFunction | None = None,
+    excluded_paths: tuple[str, ...] = (),
 ) -> DiscoveryResult:
     """Discover Python sources and relative project paths.
 
@@ -106,6 +125,11 @@ def discover_paths(
     walk : callable or None, optional
         Directory walker compatible with :func:`os.walk`. This is injectable
         for deterministic, cross-platform tests.
+    excluded_paths : tuple of str, optional
+        Additional normalized relative paths to omit before collection. A
+        single-component value matches that file or directory name at any
+        depth. A multi-component value matches that exact relative path and
+        its descendants. Matching is case-sensitive and does not use globs.
 
     Returns
     -------
@@ -131,6 +155,8 @@ def discover_paths(
     if target.is_file():
         if target.suffix != ".py":
             raise ValueError(f"Expected a Python file: {target}")
+        if _is_excluded(target.name, excluded_paths):
+            return DiscoveryResult((), (), ())
         return DiscoveryResult((target,), (target.name,), ())
 
     if not target.is_dir():
@@ -151,11 +177,20 @@ def discover_paths(
         entries = walker(target, onerror=record_walk_error, followlinks=False)
         for root, directories, filenames in entries:
             root_path = Path(root)
+            if root_path != target:
+                root_relative = root_path.relative_to(target).as_posix()
+                if _is_excluded(root_relative, excluded_paths):
+                    directories[:] = []
+                    continue
             visible_directories = [
                 directory
                 for directory in sorted(directories)
                 if directory not in _EXCLUDED_DIRECTORIES
-                and not (root_path / directory).is_symlink()
+                and not _is_link_like_directory(root_path / directory)
+                and not _is_excluded(
+                    (root_path / directory).relative_to(target).as_posix(),
+                    excluded_paths,
+                )
             ]
             directories[:] = visible_directories
 
@@ -165,10 +200,11 @@ def discover_paths(
 
             for filename in sorted(filenames):
                 path = root_path / filename
-                if path.is_symlink():
+                relative_path = path.relative_to(target).as_posix()
+                if path.is_symlink() or _is_excluded(relative_path, excluded_paths):
                     continue
 
-                relative_paths.add(path.relative_to(target).as_posix())
+                relative_paths.add(relative_path)
                 if path.suffix == ".py":
                     try:
                         mode = path.lstat().st_mode
@@ -208,8 +244,13 @@ def read_python_source(path: Path, *, source_opener: SourceOpener | None = None)
         return source_file.read()
 
 
-def run_source_adapters(source: str, file_path: Path | str) -> list[Diagnostic]:
-    """Run every source-based core diagnostic adapter.
+def run_source_adapters(
+    source: str,
+    file_path: Path | str,
+    *,
+    rules: Iterable[RuleDefinition] | None = None,
+) -> list[Diagnostic]:
+    """Run selected source-based diagnostic adapters.
 
     Parameters
     ----------
@@ -217,11 +258,14 @@ def run_source_adapters(source: str, file_path: Path | str) -> list[Diagnostic]:
         Python source code to analyze without executing it.
     file_path : pathlib.Path or str
         Path label attached to each diagnostic.
+    rules : iterable of RuleDefinition or None, optional
+        Rules whose source adapters should run. All catalog source rules run
+        when omitted; path-only definitions are ignored.
 
     Returns
     -------
     list of Diagnostic
-        Diagnostics from PG001, PG002, PG003, PG004, and PG006.
+        Diagnostics returned by the selected source rules.
 
     Raises
     ------
@@ -231,7 +275,8 @@ def run_source_adapters(source: str, file_path: Path | str) -> list[Diagnostic]:
     path = Path(file_path)
     return [
         diagnostic
-        for adapter in _SOURCE_ADAPTERS
+        for rule in (RULES if rules is None else rules)
+        if (adapter := rule.source_adapter) is not None
         for diagnostic in adapter(source, path)
     ]
 
@@ -275,8 +320,9 @@ def scan_target(
     *,
     walk: WalkFunction | None = None,
     source_opener: SourceOpener | None = None,
+    configuration: ScanConfiguration | None = None,
 ) -> ScanResult:
-    """Analyze a Python file or project with all six core rules.
+    """Analyze a Python file or project with configured rules.
 
     Parameters
     ----------
@@ -286,6 +332,9 @@ def scan_target(
         Directory walker forwarded to :func:`discover_paths`.
     source_opener : callable or None, optional
         Source opener forwarded to :func:`read_python_source`.
+    configuration : ScanConfiguration or None, optional
+        Active rules and additional exclusions. All six core rules run with
+        the historical discovery behavior when omitted.
 
     Returns
     -------
@@ -302,23 +351,38 @@ def scan_target(
     Source errors affect only their file. Path-collision analysis still runs
     over the available project inventory when another analysis fails.
     """
-    discovery = discover_paths(target, walk=walk)
+    active_configuration = configuration or ScanConfiguration()
+    discovery = discover_paths(
+        target,
+        walk=walk,
+        excluded_paths=active_configuration.excluded_paths,
+    )
     diagnostics: list[Diagnostic] = []
     errors = list(discovery.errors)
+    source_rules = tuple(
+        rule for rule in active_configuration.rules if rule.source_adapter is not None
+    )
 
-    for path in discovery.python_files:
+    for path in discovery.python_files if source_rules else ():
         try:
             source = read_python_source(path, source_opener=source_opener)
-            diagnostics.extend(run_source_adapters(source, path))
+            if configuration is None:
+                diagnostics.extend(run_source_adapters(source, path))
+            else:
+                diagnostics.extend(
+                    run_source_adapters(source, path, rules=source_rules)
+                )
         except (MemoryError, RecursionError):
             errors.append(ScanError(path, "analysis exceeded parser resource limits"))
         except (OSError, SyntaxError, UnicodeError) as error:
             errors.append(ScanError(path, str(error)))
 
-    diagnostics.extend(diagnose_case_insensitive_collisions(discovery.relative_paths))
+    for rule in active_configuration.rules:
+        if rule.path_adapter is not None:
+            diagnostics.extend(rule.path_adapter(discovery.relative_paths))
 
     return ScanResult(
         diagnostics=sort_diagnostics(diagnostics),
         errors=tuple(sorted(set(errors), key=_error_sort_key)),
-        files_scanned=len(discovery.python_files),
+        files_scanned=len(discovery.python_files) if source_rules else 0,
     )

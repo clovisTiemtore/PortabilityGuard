@@ -6,7 +6,8 @@ import unicodedata
 from collections.abc import Callable, Iterable, Mapping
 from typing import TextIO
 
-from portabilityguard.diagnostics import Diagnostic, RuleId
+from portabilityguard.diagnostics import Diagnostic
+from portabilityguard.rules import RULES, RULES_BY_ID
 from portabilityguard.scanner import ScanError, ScanResult
 
 _RESET = "\x1b[0m"
@@ -22,15 +23,6 @@ _ANSI_OUTPUT_MODE = _ENABLE_PROCESSED_OUTPUT | _ENABLE_VIRTUAL_TERMINAL_PROCESSI
 _GetOsFileHandle = Callable[[int], int]
 _GetConsoleMode = Callable[[int, object], int]
 _SetConsoleMode = Callable[[int, int], int]
-
-_RULE_TITLES = {
-    RuleId.ABSOLUTE_PATH.value: "Hard-coded absolute path",
-    RuleId.MISSING_ENCODING.value: "Missing file encoding",
-    RuleId.PLATFORM_ENV_VAR.value: "Platform-specific environment variable",
-    RuleId.PLATFORM_COMMAND.value: "Platform-specific command",
-    RuleId.CASE_COLLISION.value: "Case-insensitive path collision",
-    RuleId.PLATFORM_OS_API.value: "Platform-specific OS API call",
-}
 
 
 def escape_cli_text(value: str) -> str:
@@ -191,7 +183,10 @@ def format_diagnostic(diagnostic: Diagnostic, *, color: bool) -> str:
     """
     rule_id = escape_cli_text(diagnostic.rule_id)
     paths = tuple(escape_cli_text(path) for path in diagnostic.paths)
-    title = escape_cli_text(_RULE_TITLES.get(diagnostic.rule_id, diagnostic.message))
+    definition = RULES_BY_ID.get(diagnostic.rule_id)
+    title = escape_cli_text(
+        definition.description if definition is not None else diagnostic.message
+    )
 
     styled_rule_id = _style(rule_id, _YELLOW, color)
     if diagnostic.line_number is None:
@@ -215,6 +210,27 @@ def format_diagnostic(diagnostic: Diagnostic, *, color: bool) -> str:
         suggestion = escape_cli_text(diagnostic.suggestion)
         lines.append(f"       Suggestion: {suggestion}")
 
+    return "\n".join(lines)
+
+
+def format_rule_list(*, color: bool) -> str:
+    """Format the ordered catalog of available rules.
+
+    Parameters
+    ----------
+    color : bool
+        Whether to add ANSI styles to trusted presentation labels.
+
+    Returns
+    -------
+    str
+        Rule identifiers and descriptions without a trailing newline.
+    """
+    lines = [_style("Available rules", _BOLD, color)]
+    lines.extend(
+        f"  {_style(rule.rule_id, _YELLOW, color)}  {rule.description}"
+        for rule in RULES
+    )
     return "\n".join(lines)
 
 
