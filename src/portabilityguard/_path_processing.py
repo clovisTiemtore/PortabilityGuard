@@ -4,6 +4,33 @@ from os import PathLike, fspath
 from pathlib import PurePosixPath
 
 
+def _as_text(path: str | PathLike[str]) -> str:
+    """Return the string form of a path, rejecting anything but text.
+
+    Parameters
+    ----------
+    path : str or os.PathLike
+        Path to convert.
+
+    Returns
+    -------
+    str
+        The path exactly as supplied.
+
+    Raises
+    ------
+    TypeError
+        If `path` is not a string or a path-like object returning a string.
+    """
+    text = fspath(path)
+    if not isinstance(text, str):
+        raise TypeError(
+            f"path must be a str or a path-like object returning str, "
+            f"not {type(text).__name__}"
+        )
+    return text
+
+
 def split_path(path: str | PathLike[str]) -> tuple[str, ...]:
     r"""Split a relative path into its components.
 
@@ -49,14 +76,7 @@ def split_path(path: str | PathLike[str]) -> tuple[str, ...]:
     >>> split_path(".")
     ()
     """
-    text = fspath(path)
-    if not isinstance(text, str):
-        raise TypeError(
-            f"path must be a str or a path-like object returning str, "
-            f"not {type(text).__name__}"
-        )
-
-    posix_path = PurePosixPath(text.replace("\\", "/"))
+    posix_path = PurePosixPath(_as_text(path).replace("\\", "/"))
     if posix_path.anchor:
         return posix_path.parts[1:]
     return posix_path.parts
