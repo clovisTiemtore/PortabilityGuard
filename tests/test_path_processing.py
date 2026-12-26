@@ -38,6 +38,8 @@ class _BytesPath:
         ("C:\\data\\a.txt", ("C:", "data", "a.txt")),
         ("documents/résumé.pdf", ("documents", "résumé.pdf")),
         ("reports/report 2026.csv", ("reports", "report 2026.csv")),
+        ("data/folder /config.json.", ("data", "folder ", "config.json.")),
+        ("reports/file?.txt", ("reports", "file?.txt")),
     ],
 )
 def test_split_path_returns_the_components(path, expected):
