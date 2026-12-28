@@ -408,20 +408,67 @@ prints `No portability issues found.` before the summary.
 
 Analysis errors take precedence over portability findings.
 
+## Demonstration projects
+
+The [`examples/`](examples/) directory contains two small equivalent projects:
+
+- `problematic_project` deliberately triggers `PG001`, `PG002`, `PG003`,
+  `PG004`, and `PG006`;
+- `portable_project` uses caller-provided paths, explicit encodings,
+  configurable fallbacks, the active Python interpreter, and a portable user
+  lookup so its scan is clean.
+
+Run the complete, self-checking demonstration after installing the project:
+
+```sh
+python examples/run_demo.py
+```
+
+The runner scans both projects without importing or executing their source.
+It also demonstrates `PG005` with a synthetic path inventory containing the
+strings `README.md` and `readme.md`. No two case-colliding files are created or
+committed, so the demonstration behaves identically on case-sensitive and
+case-insensitive filesystems. Expected diagnostics, counters, exit codes, and
+individual commands are documented in the
+[`examples` guide](examples/README.md).
+
 ## Testing
 
 With the development tools installed, run pytest with line and branch coverage
-and check formatting, lint, and pre-commit hooks.
+and check formatting, lint, pre-commit hooks, and whitespace errors.
 
 ```sh
 python -m pytest
 python -m black --check .
 python -m ruff check .
 python -m pre_commit run --all-files --show-diff-on-failure
+git diff --check
 ```
 
 GitHub Actions runs pytest on Ubuntu, Windows, and macOS with Python 3.10,
-3.11, and 3.12. A separate job runs pre-commit.
+3.11, and 3.12. A separate job runs pre-commit. The E2E suite launches real
+child processes for the installed `portabilityguard` command and the
+`python -m portabilityguard` entry point. Temporary directories isolate files,
+syntax errors, exclusions, JSON output, and rule configuration.
+
+### Validate the wheel
+
+Package validation is intentionally separate from pytest so normal test runs
+do not rebuild environments or download packaging tools. From a development
+environment where the project requirements are already installed, run:
+
+```sh
+python scripts/validate_package.py
+```
+
+The script uses `pip wheel --no-deps --no-build-isolation`, creates a temporary
+virtual environment, and installs the resulting wheel with `--no-deps
+--no-index`. It then changes to a temporary directory outside the repository
+and invokes both the installed `portabilityguard` script and
+`python -m portabilityguard`. The temporary wheel and environment are removed
+when validation finishes. These options make repeated validation independent
+of package-index access; initial installation of the development requirements
+remains a separate prerequisite.
 
 ## Contributing
 
