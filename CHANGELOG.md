@@ -5,8 +5,30 @@ This file records notable changes to PortabilityGuard and follows
 
 ## [Unreleased]
 
+No changes have been recorded after the 0.1.0 release candidate.
+
+## [0.1.0] - Unreleased
+
+These release notes were prepared on 2026-12-28. Version 0.1.0 has not yet
+been published to PyPI. Replace `Unreleased` with the actual publication date
+when the stable GitHub Release is published successfully.
+
 ### Added
 
+- Completed PyPI metadata for the two authors, MIT license, supported Python
+  versions, project links, explicit `src` package discovery, and the existing
+  `portabilityguard` console entry point while retaining zero runtime
+  dependencies.
+- Added release distribution validation for the wheel and source distribution,
+  including strict Twine checks, separate isolated installations, both CLI
+  entry points, all six core rules, JSON output, exit codes, rule selection,
+  exclusions, and the public API.
+- Added a release-only GitHub Actions workflow with stable-tag and `main`
+  ancestry gates, immutable job artifacts, a protected `pypi` environment, and
+  tokenless PyPI Trusted Publishing.
+- Added a maintainer release guide covering environment protection, Trusted
+  Publisher setup, the complete publication procedure, and post-publication
+  verification.
 - Set up an installable Python package and documented development installation.
   ([#2](https://github.com/clovisTiemtore/PortabilityGuard/pull/2))
 - Added detection of hard-coded POSIX and Windows absolute paths, with source
@@ -83,4 +105,5 @@ This file records notable changes to PortabilityGuard and follows
   pass `None` as the encoding, either positionally or by keyword.
   ([#14](https://github.com/clovisTiemtore/PortabilityGuard/pull/14))
 
-[Unreleased]: https://github.com/clovisTiemtore/PortabilityGuard/commits/main/
+[Unreleased]: https://github.com/clovisTiemtore/PortabilityGuard/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/clovisTiemtore/PortabilityGuard/releases/tag/v0.1.0

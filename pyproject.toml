@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=61.0.0"]
+requires = ["setuptools>=77.0.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,28 +8,52 @@ version = "0.1.0"
 description = "A static analysis library to detect cross-platform compatibility issues in Python code."
 readme = "README.md"
 requires-python = ">=3.10"
-license = { text = "MIT" }
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [
-    { name = "Clovis Tiemtoré & Erwan Vangu" }
+    { name = "Clovis Tiemtoré" },
+    { name = "Erwan Vangu" },
 ]
+keywords = ["cross-platform", "portability", "static-analysis"]
 classifiers = [
-    "Programming Language :: Python :: 3",
-    "License :: OSI Approved :: MIT License",
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
     "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Software Development :: Quality Assurance",
 ]
 dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/clovisTiemtore/PortabilityGuard"
+Documentation = "https://github.com/clovisTiemtore/PortabilityGuard#readme"
+Repository = "https://github.com/clovisTiemtore/PortabilityGuard.git"
+Issues = "https://github.com/clovisTiemtore/PortabilityGuard/issues"
+Changelog = "https://github.com/clovisTiemtore/PortabilityGuard/blob/main/CHANGELOG.md"
 
 [project.scripts]
 portabilityguard = "portabilityguard.cli:main"
 
 [project.optional-dependencies]
 dev = [
+    "black==26.10.1",
+    "build==1.6.1",
+    "pre-commit==4.3.0",
     "pytest>=8.0.0",
     "pytest-cov>=4.0.0",
-    "black==26.10.1",
     "ruff==0.17.1",
-    "pre-commit==4.3.0",
+    "twine==7.0.0",
 ]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["portabilityguard"]
+namespaces = false
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
