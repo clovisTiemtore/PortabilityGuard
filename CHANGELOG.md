@@ -58,6 +58,14 @@ This file records notable changes to PortabilityGuard and follows
   error documents for invalid scan targets. Scans with no active source rule
   do not read Python files and report zero files scanned.
   ([#32](https://github.com/clovisTiemtore/PortabilityGuard/issues/32))
+- Added documented problematic and portable demonstration projects covering
+  the six 0.1.0 rules, including a filesystem-independent synthetic PG005
+  example that never creates case-colliding files. Added subprocess-based E2E
+  coverage for both CLI entry points, exit codes, analysis errors, rule
+  configuration, exclusions, JSON counters, and clean scans, plus an offline
+  wheel-validation script that installs into an isolated virtual environment
+  and runs outside the repository.
+  ([#33](https://github.com/clovisTiemtore/PortabilityGuard/issues/33))
 
 ### Changed
 
