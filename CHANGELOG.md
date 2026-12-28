@@ -5,13 +5,11 @@ This file records notable changes to PortabilityGuard and follows
 
 ## [Unreleased]
 
-No changes have been recorded after the 0.1.0 release candidate.
+No changes are listed yet.
 
-## [0.1.0] - Unreleased
+## [0.1.0] - 2026-12-29
 
-These release notes were prepared on 2026-12-28. Version 0.1.0 has not yet
-been published to PyPI. Replace `Unreleased` with the actual publication date
-when the stable GitHub Release is published successfully.
+Release planned for 2026-12-29. Publication to PyPI remains pending.
 
 ### Added
 
@@ -22,7 +20,8 @@ when the stable GitHub Release is published successfully.
 - Added release distribution validation for the wheel and source distribution,
   including strict Twine checks, separate isolated installations, both CLI
   entry points, all six core rules, JSON output, exit codes, rule selection,
-  exclusions, and the public API.
+  exclusions, and the public API. The release workflow validates the exact
+  built artifacts without rebuilding or modifying them.
 - Added a release-only GitHub Actions workflow with stable-tag and `main`
   ancestry gates, immutable job artifacts, a protected `pypi` environment, and
   tokenless PyPI Trusted Publishing.
