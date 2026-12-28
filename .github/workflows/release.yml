@@ -99,8 +99,8 @@ jobs:
       - name: Check release distributions
         run: python -m twine check --strict dist/*
 
-      - name: Validate isolated installations
-        run: python scripts/validate_package.py
+      - name: Validate the distributions that will be published
+        run: python scripts/validate_package.py --dist-dir dist/
 
       - name: Check the release tree for whitespace errors
         run: git diff --check
