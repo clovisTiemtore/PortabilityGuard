@@ -9,8 +9,8 @@ differently on Windows, Linux, and macOS. It inspects Python's abstract syntax
 tree (AST) without executing the analyzed code. The project was developed as
 part of an open-source development course at ENSISA.
 
-PortabilityGuard 0.1.0 supports Python 3.10, 3.11, and 3.12. The first PyPI
-release is prepared but has not been published yet.
+PortabilityGuard 0.1.0 supports Python 3.10, 3.11, and 3.12. Its first PyPI
+release is planned for 2026-12-29; publication remains pending.
 
 ## Features
 
@@ -34,13 +34,6 @@ release is prepared but has not been published yet.
 
 ## Installation
 
-Install from the GitHub repository while the first PyPI release is pending.
-
-```sh
-git clone https://github.com/clovisTiemtore/PortabilityGuard.git
-cd PortabilityGuard
-```
-
 Create and activate a virtual environment on Linux or macOS.
 
 ```sh
@@ -55,17 +48,9 @@ python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 ```
 
-Install the package in the active environment.
-
-```sh
-python -m pip install .
-```
-
-The installation provides the `portabilityguard` command. Module-based
-execution with `python -m portabilityguard` remains available.
-
-After version 0.1.0 has been published and independently verified on PyPI, a
-fresh environment can install and verify it with:
+Once version 0.1.0 and both distribution files are available on
+[PyPI](https://pypi.org/project/portabilityguard/), install it in the active
+environment:
 
 ```sh
 python -m pip install portabilityguard==0.1.0
@@ -73,11 +58,19 @@ portabilityguard --version
 python -m portabilityguard --version
 ```
 
-Until the project page and both 0.1.0 distribution files are visible at
-<https://pypi.org/project/portabilityguard/>, continue using the source
-installation above.
+The installation provides the `portabilityguard` command. Module-based
+execution with `python -m portabilityguard` remains available.
 
-For development, use the editable installation with the test and quality tools.
+Until PyPI publication is verified, install from the repository instead:
+
+```sh
+git clone https://github.com/clovisTiemtore/PortabilityGuard.git
+cd PortabilityGuard
+python -m pip install .
+```
+
+For development in a repository checkout, use the editable installation with
+the test and quality tools.
 
 ```sh
 python -m pip install -e ".[dev]"

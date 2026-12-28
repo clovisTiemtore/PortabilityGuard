@@ -5,8 +5,8 @@ It does not authorize an individual contributor to publish. A maintainer with
 repository administration access and a PyPI account must complete the external
 configuration and approve each deployment.
 
-Version 0.1.0 is a release candidate. It has not been published to PyPI. Its
-scope is the public API and the six core rules `PG001` through `PG006`.
+Version 0.1.0 is planned for 2026-12-29. Publication to PyPI remains pending.
+Its scope is the public API and the six core rules `PG001` through `PG006`.
 `PG100` through `PG104` are not part of this release.
 
 ## One-time repository configuration
@@ -97,10 +97,10 @@ process. Do not tag a feature branch or an unreviewed commit.
    document any compatibility decision explicitly and avoid unannounced API
    breakage.
 2. Set the same version in `pyproject.toml` and the release heading in
-   `CHANGELOG.md`. Replace the pending changelog date with the actual release
-   date and remove the pending-publication wording only in a reviewed pull
-   request. Keep a new `[Unreleased]` section, and update the README's pending
-   installation wording in the same change.
+   `CHANGELOG.md`. Confirm that the changelog date matches the planned release
+   date; if the schedule changes, update it through a reviewed pull request
+   before tagging. Keep an `[Unreleased]` section and make README installation
+   instructions conditional on verified PyPI availability.
 3. Confirm that the release notes describe only shipped behavior and do not
    claim PyPI publication before it occurs.
 4. Recheck the PyPI name and the pending Trusted Publisher configuration.
