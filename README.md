@@ -9,7 +9,8 @@ differently on Windows, Linux, and macOS. It inspects Python's abstract syntax
 tree (AST) without executing the analyzed code. The project was developed as
 part of an open-source development course at ENSISA.
 
-Requires Python 3.10 or later.
+PortabilityGuard 0.1.0 supports Python 3.10, 3.11, and 3.12. The first PyPI
+release is prepared but has not been published yet.
 
 ## Features
 
@@ -33,7 +34,7 @@ Requires Python 3.10 or later.
 
 ## Installation
 
-Install from the GitHub repository while the PyPI release is pending.
+Install from the GitHub repository while the first PyPI release is pending.
 
 ```sh
 git clone https://github.com/clovisTiemtore/PortabilityGuard.git
@@ -62,6 +63,19 @@ python -m pip install .
 
 The installation provides the `portabilityguard` command. Module-based
 execution with `python -m portabilityguard` remains available.
+
+After version 0.1.0 has been published and independently verified on PyPI, a
+fresh environment can install and verify it with:
+
+```sh
+python -m pip install portabilityguard==0.1.0
+portabilityguard --version
+python -m portabilityguard --version
+```
+
+Until the project page and both 0.1.0 distribution files are visible at
+<https://pypi.org/project/portabilityguard/>, continue using the source
+installation above.
 
 For development, use the editable installation with the test and quality tools.
 
@@ -442,6 +456,9 @@ python -m pytest
 python -m black --check .
 python -m ruff check .
 python -m pre_commit run --all-files --show-diff-on-failure
+python -m build
+python -m twine check --strict dist/*
+python scripts/validate_package.py
 git diff --check
 ```
 
@@ -451,24 +468,35 @@ child processes for the installed `portabilityguard` command and the
 `python -m portabilityguard` entry point. Temporary directories isolate files,
 syntax errors, exclusions, JSON output, and rule configuration.
 
-### Validate the wheel
+### Validate the distributions
 
 Package validation is intentionally separate from pytest so normal test runs
-do not rebuild environments or download packaging tools. From a development
-environment where the project requirements are already installed, run:
+do not rebuild environments or install build-system requirements. From a
+development environment where the project requirements are already installed,
+run:
 
 ```sh
 python scripts/validate_package.py
 ```
 
-The script uses `pip wheel --no-deps --no-build-isolation`, creates a temporary
-virtual environment, and installs the resulting wheel with `--no-deps
---no-index`. It then changes to a temporary directory outside the repository
-and invokes both the installed `portabilityguard` script and
-`python -m portabilityguard`. The temporary wheel and environment are removed
-when validation finishes. These options make repeated validation independent
-of package-index access; initial installation of the development requirements
-remains a separate prerequisite.
+The script builds one wheel and one source distribution, runs `twine check
+--strict`, inspects package discovery, metadata, licensing, the console entry
+point, and the absence of runtime dependencies, and installs each artifact in
+its own temporary virtual environment. From temporary directories outside the
+repository it invokes both CLI entry points and verifies `PG001` through
+`PG006`, text and JSON output, exit codes 0, 1, and 2, rule selection,
+exclusions, and the public API. The wheel installation is offline. Installing
+the source distribution may contact the package index for the isolated
+setuptools build requirement. All temporary artifacts and environments are
+removed when validation finishes.
+
+## Release process
+
+The maintainer checklist, protected `pypi` environment settings, PyPI Trusted
+Publisher configuration, publication gates, and post-publication verification
+are documented in the [release guide](docs/release.md). Publishing is performed
+only by the release workflow after an explicit stable GitHub Release is
+published; ordinary pushes and pull requests cannot publish.
 
 ## Contributing
 
