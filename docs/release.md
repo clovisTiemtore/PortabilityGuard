@@ -115,9 +115,17 @@ process. Do not tag a feature branch or an unreviewed commit.
    python -m pre_commit run --all-files
    python -m build
    python -m twine check --strict dist/*
-   python scripts/validate_package.py
+   python scripts/validate_package.py --dist-dir dist/
    git diff --check
    ```
+
+   The `--dist-dir` option validates the already-built wheel and source
+   distribution in `dist/` without rebuilding them. It requires exactly one
+   artifact of each format, runs strict Twine, archive, isolated installation,
+   CLI, and public API checks, and verifies that the artifact contents and file
+   metadata remain unchanged. The workflow uploads these same files after
+   validation. Running `python scripts/validate_package.py` without the option
+   retains the standalone behavior of building into a temporary directory.
 
 6. Inspect `dist/`. Version 0.1.0 must produce exactly
    `portabilityguard-0.1.0-py3-none-any.whl` and
@@ -159,11 +167,11 @@ releases, and release edits do not publish. The build job then rejects:
 - a tagged commit that is not an ancestor of the current `origin/main`.
 
 The unprivileged job reruns the test, style, build, strict Twine, isolated
-installation, and whitespace checks. It uploads the resulting wheel and source
-distribution as one immutable GitHub Actions artifact. The separate
-publication job downloads that exact artifact, waits for approval on the
-protected `pypi` environment, requests a short-lived OIDC token, and invokes
-the official PyPA publishing action once.
+installation, and whitespace checks. It validates the exact wheel and source
+distribution in `dist/` before uploading them as one immutable GitHub Actions
+artifact. The separate publication job downloads that exact artifact, waits
+for approval on the protected `pypi` environment, requests a short-lived OIDC
+token, and invokes the official PyPA publishing action once.
 
 Before approving the environment deployment, review the workflow run, release
 tag, target commit, generated artifact names, and completed checks. Reject the

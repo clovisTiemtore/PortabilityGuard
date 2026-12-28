@@ -1,6 +1,8 @@
-"""Build and validate release distributions in isolated environments."""
+"""Build or validate release distributions in isolated environments."""
 
+import argparse
 import configparser
+import hashlib
 import json
 import os
 import subprocess
@@ -84,6 +86,16 @@ def _single_artifact(directory: Path, pattern: str) -> Path:
             f"Expected one artifact matching {pattern!r}, found {len(artifacts)}."
         )
     return artifacts[0]
+
+
+def _artifact_state(artifact: Path) -> tuple[str, int, int, int]:
+    """Return the content hash, size, modification time, and mode of an artifact."""
+    digest = hashlib.sha256()
+    with artifact.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    details = artifact.stat()
+    return digest.hexdigest(), details.st_size, details.st_mtime_ns, details.st_mode
 
 
 def _validate_wheel_contents(wheel: Path) -> None:
@@ -395,8 +407,13 @@ def _install_and_validate(
     )
 
 
-def main() -> int:
-    """Build and validate the wheel and source distribution.
+def main(argv: list[str] | None = None) -> int:
+    """Build or validate the wheel and source distribution.
+
+    Parameters
+    ----------
+    argv : list[str] or None, optional
+        Command-line arguments. If omitted, use the process arguments.
 
     Returns
     -------
@@ -404,20 +421,35 @@ def main() -> int:
         Zero after both release artifacts pass metadata, installation, CLI,
         rule, JSON, exit-code, exclusion, and public API checks.
     """
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--dist-dir",
+        type=Path,
+        help="Validate existing wheel and sdist files without building.",
+    )
+    arguments = parser.parse_args(argv)
+
     with tempfile.TemporaryDirectory(prefix="portabilityguard-package-") as temporary:
         temporary_root = Path(temporary)
-        distribution_directory = temporary_root / "dist"
-        _run(
-            [
-                sys.executable,
-                "-m",
-                "build",
-                "--outdir",
-                str(distribution_directory),
-                str(REPOSITORY_ROOT),
-            ],
-            cwd=temporary_root,
-        )
+        if arguments.dist_dir is None:
+            distribution_directory = temporary_root / "dist"
+            _run(
+                [
+                    sys.executable,
+                    "-m",
+                    "build",
+                    "--outdir",
+                    str(distribution_directory),
+                    str(REPOSITORY_ROOT),
+                ],
+                cwd=temporary_root,
+            )
+        else:
+            distribution_directory = arguments.dist_dir.resolve()
+            if not distribution_directory.is_dir():
+                raise RuntimeError(
+                    f"Distribution directory does not exist: {distribution_directory}."
+                )
 
         wheel = _single_artifact(
             distribution_directory,
@@ -432,6 +464,13 @@ def main() -> int:
             raise RuntimeError(
                 f"Unexpected release artifacts: {[path.name for path in artifacts]!r}."
             )
+        if any(
+            artifact.is_symlink() or not artifact.is_file() for artifact in artifacts
+        ):
+            raise RuntimeError("Release artifacts must be regular files.")
+        original_states = {
+            artifact: _artifact_state(artifact) for artifact in artifacts
+        }
 
         _run(
             [
@@ -452,6 +491,11 @@ def main() -> int:
             temporary_root=temporary_root,
             label="sdist",
         )
+        if sorted(distribution_directory.iterdir()) != artifacts or any(
+            _artifact_state(artifact) != original_states[artifact]
+            for artifact in artifacts
+        ):
+            raise RuntimeError("Release artifacts changed during validation.")
 
         print(
             "Validated wheel and source distribution: "
