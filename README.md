@@ -455,7 +455,7 @@ python scripts/validate_package.py
 git diff --check
 ```
 
-GitHub Actions runs pytest on Ubuntu, Windows, and macOS with Python 3.10,
+GitHub Actions runs pytest on Ubuntu and Windows with Python 3.10,
 3.11, and 3.12. A separate job runs pre-commit. The E2E suite launches real
 child processes for the installed `portabilityguard` command and the
 `python -m portabilityguard` entry point. Temporary directories isolate files,
