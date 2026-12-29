@@ -5,6 +5,12 @@ This file records notable changes to PortabilityGuard and follows
 
 ## [Unreleased]
 
+### Added
+
+- Added `find_non_portable_paths()` and `diagnose_non_portable_paths()` to
+  detect relative paths with reserved Windows names (`PG100`) or names ending
+  with a space or a period (`PG102`).
+
 ### Changed
 
 - Stopped running the pytest workflow on macOS, whose jobs often stayed queued
