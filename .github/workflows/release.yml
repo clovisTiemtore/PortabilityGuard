@@ -1,0 +1,135 @@
+name: Publish release to PyPI
+
+on:
+  release:
+    types: [published]
+
+concurrency:
+  group: release-${{ github.event.release.tag_name }}
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  build:
+    name: Validate and build distributions
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the released commit
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          ref: ${{ github.event.release.tag_name }}
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Reject an ineligible release
+        env:
+          RELEASE_ACTION: ${{ github.event.action }}
+          RELEASE_DRAFT: ${{ github.event.release.draft }}
+          RELEASE_PRERELEASE: ${{ github.event.release.prerelease }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          python - <<'PY'
+          import os
+          import re
+          import tomllib
+          from pathlib import Path
+
+          if os.environ["RELEASE_ACTION"] != "published":
+              raise SystemExit("Only an explicitly published release is eligible.")
+          if os.environ["RELEASE_DRAFT"] != "false":
+              raise SystemExit("Draft releases are not eligible for publication.")
+          if os.environ["RELEASE_PRERELEASE"] != "false":
+              raise SystemExit("Prereleases are not eligible for publication.")
+
+          tag = os.environ["RELEASE_TAG"]
+          if re.fullmatch(r"v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)", tag) is None:
+              raise SystemExit(f"Release tag {tag!r} is not a stable vMAJOR.MINOR.PATCH tag.")
+
+          project = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))["project"]
+          expected_tag = f"v{project['version']}"
+          if tag != expected_tag:
+              raise SystemExit(
+                  f"Release tag {tag!r} does not match project version {project['version']!r}."
+              )
+          PY
+
+      - name: Verify the tag belongs to main history
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main
+          tagged_commit="$(git rev-list -n 1 "$RELEASE_TAG")"
+          if [ "$tagged_commit" != "$GITHUB_SHA" ]; then
+            echo "Release tag does not resolve to the release event commit." >&2
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$tagged_commit" refs/remotes/origin/main; then
+            echo "Release tag is not part of the reviewed main history." >&2
+            exit 1
+          fi
+
+      - name: Install package and development dependencies
+        run: python -m pip install ".[dev]"
+
+      - name: Run pytest
+        run: python -m pytest
+
+      - name: Check formatting
+        run: python -m black --check .
+
+      - name: Run Ruff
+        run: python -m ruff check .
+
+      - name: Run pre-commit
+        run: python -m pre_commit run --all-files
+
+      - name: Build release distributions
+        run: python -m build
+
+      - name: Check release distributions
+        run: python -m twine check --strict dist/*
+
+      - name: Validate the distributions that will be published
+        run: python scripts/validate_package.py --dist-dir dist/
+
+      - name: Check the release tree for whitespace errors
+        run: git diff --check
+
+      - name: Store immutable release distributions
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: python-package-distributions
+          path: dist/
+          if-no-files-found: error
+          compression-level: 0
+
+  publish:
+    name: Publish distributions to PyPI
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/portabilityguard
+    permissions:
+      id-token: write
+    steps:
+      - name: Retrieve immutable release distributions
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: python-package-distributions
+          path: dist/
+
+      - name: Publish distributions with Trusted Publishing
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          packages-dir: dist/

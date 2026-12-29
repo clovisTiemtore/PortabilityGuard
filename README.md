@@ -9,7 +9,8 @@ differently on Windows, Linux, and macOS. It inspects Python's abstract syntax
 tree (AST) without executing the analyzed code. The project was developed as
 part of an open-source development course at ENSISA.
 
-Requires Python 3.10 or later.
+PortabilityGuard 0.1.0 supports Python 3.10, 3.11, and 3.12. Its first PyPI
+release is planned for 2026-12-29; publication remains pending.
 
 ## Features
 
@@ -33,13 +34,6 @@ Requires Python 3.10 or later.
 
 ## Installation
 
-Install from the GitHub repository while the PyPI release is pending.
-
-```sh
-git clone https://github.com/clovisTiemtore/PortabilityGuard.git
-cd PortabilityGuard
-```
-
 Create and activate a virtual environment on Linux or macOS.
 
 ```sh
@@ -54,16 +48,29 @@ python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 ```
 
-Install the package in the active environment.
+Once version 0.1.0 and both distribution files are available on
+[PyPI](https://pypi.org/project/portabilityguard/), install it in the active
+environment:
 
 ```sh
-python -m pip install .
+python -m pip install portabilityguard==0.1.0
+portabilityguard --version
+python -m portabilityguard --version
 ```
 
 The installation provides the `portabilityguard` command. Module-based
 execution with `python -m portabilityguard` remains available.
 
-For development, use the editable installation with the test and quality tools.
+Until PyPI publication is verified, install from the repository instead:
+
+```sh
+git clone https://github.com/clovisTiemtore/PortabilityGuard.git
+cd PortabilityGuard
+python -m pip install .
+```
+
+For development in a repository checkout, use the editable installation with
+the test and quality tools.
 
 ```sh
 python -m pip install -e ".[dev]"
@@ -408,20 +415,81 @@ prints `No portability issues found.` before the summary.
 
 Analysis errors take precedence over portability findings.
 
+## Demonstration projects
+
+The [`examples/`](examples/) directory contains two small equivalent projects:
+
+- `problematic_project` deliberately triggers `PG001`, `PG002`, `PG003`,
+  `PG004`, and `PG006`;
+- `portable_project` uses caller-provided paths, explicit encodings,
+  configurable fallbacks, the active Python interpreter, and a portable user
+  lookup so its scan is clean.
+
+Run the complete, self-checking demonstration after installing the project:
+
+```sh
+python examples/run_demo.py
+```
+
+The runner scans both projects without importing or executing their source.
+It also demonstrates `PG005` with a synthetic path inventory containing the
+strings `README.md` and `readme.md`. No two case-colliding files are created or
+committed, so the demonstration behaves identically on case-sensitive and
+case-insensitive filesystems. Expected diagnostics, counters, exit codes, and
+individual commands are documented in the
+[`examples` guide](examples/README.md).
+
 ## Testing
 
 With the development tools installed, run pytest with line and branch coverage
-and check formatting, lint, and pre-commit hooks.
+and check formatting, lint, pre-commit hooks, and whitespace errors.
 
 ```sh
 python -m pytest
 python -m black --check .
 python -m ruff check .
 python -m pre_commit run --all-files --show-diff-on-failure
+python -m build
+python -m twine check --strict dist/*
+python scripts/validate_package.py
+git diff --check
 ```
 
-GitHub Actions runs pytest on Ubuntu, Windows, and macOS with Python 3.10,
-3.11, and 3.12. A separate job runs pre-commit.
+GitHub Actions runs pytest on Ubuntu and Windows with Python 3.10,
+3.11, and 3.12. A separate job runs pre-commit. The E2E suite launches real
+child processes for the installed `portabilityguard` command and the
+`python -m portabilityguard` entry point. Temporary directories isolate files,
+syntax errors, exclusions, JSON output, and rule configuration.
+
+### Validate the distributions
+
+Package validation is intentionally separate from pytest so normal test runs
+do not rebuild environments or install build-system requirements. From a
+development environment where the project requirements are already installed,
+run:
+
+```sh
+python scripts/validate_package.py
+```
+
+The script builds one wheel and one source distribution, runs `twine check
+--strict`, inspects package discovery, metadata, licensing, the console entry
+point, and the absence of runtime dependencies, and installs each artifact in
+its own temporary virtual environment. From temporary directories outside the
+repository it invokes both CLI entry points and verifies `PG001` through
+`PG006`, text and JSON output, exit codes 0, 1, and 2, rule selection,
+exclusions, and the public API. The wheel installation is offline. Installing
+the source distribution may contact the package index for the isolated
+setuptools build requirement. All temporary artifacts and environments are
+removed when validation finishes.
+
+## Release process
+
+The maintainer checklist, protected `pypi` environment settings, PyPI Trusted
+Publisher configuration, publication gates, and post-publication verification
+are documented in the [release guide](docs/release.md). Publishing is performed
+only by the release workflow after an explicit stable GitHub Release is
+published; ordinary pushes and pull requests cannot publish.
 
 ## Contributing
 
