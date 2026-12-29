@@ -5,7 +5,10 @@ This file records notable changes to PortabilityGuard and follows
 
 ## [Unreleased]
 
-No changes are listed yet.
+### Changed
+
+- Stopped running the pytest workflow on macOS, whose jobs often stayed queued
+  until they were cancelled.
 
 ## [0.1.0] - 2026-12-29
 
