@@ -5,8 +5,32 @@ This file records notable changes to PortabilityGuard and follows
 
 ## [Unreleased]
 
+### Changed
+
+- Stopped running the pytest workflow on macOS, whose jobs often stayed queued
+  until they were cancelled.
+
+## [0.1.0] - 2026-12-29
+
+Release planned for 2026-12-29. Publication to PyPI remains pending.
+
 ### Added
 
+- Completed PyPI metadata for the two authors, MIT license, supported Python
+  versions, project links, explicit `src` package discovery, and the existing
+  `portabilityguard` console entry point while retaining zero runtime
+  dependencies.
+- Added release distribution validation for the wheel and source distribution,
+  including strict Twine checks, separate isolated installations, both CLI
+  entry points, all six core rules, JSON output, exit codes, rule selection,
+  exclusions, and the public API. The release workflow validates the exact
+  built artifacts without rebuilding or modifying them.
+- Added a release-only GitHub Actions workflow with stable-tag and `main`
+  ancestry gates, immutable job artifacts, a protected `pypi` environment, and
+  tokenless PyPI Trusted Publishing.
+- Added a maintainer release guide covering environment protection, Trusted
+  Publisher setup, the complete publication procedure, and post-publication
+  verification.
 - Set up an installable Python package and documented development installation.
   ([#2](https://github.com/clovisTiemtore/PortabilityGuard/pull/2))
 - Added detection of hard-coded POSIX and Windows absolute paths, with source
@@ -58,6 +82,14 @@ This file records notable changes to PortabilityGuard and follows
   error documents for invalid scan targets. Scans with no active source rule
   do not read Python files and report zero files scanned.
   ([#32](https://github.com/clovisTiemtore/PortabilityGuard/issues/32))
+- Added documented problematic and portable demonstration projects covering
+  the six 0.1.0 rules, including a filesystem-independent synthetic PG005
+  example that never creates case-colliding files. Added subprocess-based E2E
+  coverage for both CLI entry points, exit codes, analysis errors, rule
+  configuration, exclusions, JSON counters, and clean scans, plus an offline
+  wheel-validation script that installs into an isolated virtual environment
+  and runs outside the repository.
+  ([#33](https://github.com/clovisTiemtore/PortabilityGuard/issues/33))
 
 ### Changed
 
@@ -75,4 +107,5 @@ This file records notable changes to PortabilityGuard and follows
   pass `None` as the encoding, either positionally or by keyword.
   ([#14](https://github.com/clovisTiemtore/PortabilityGuard/pull/14))
 
-[Unreleased]: https://github.com/clovisTiemtore/PortabilityGuard/commits/main/
+[Unreleased]: https://github.com/clovisTiemtore/PortabilityGuard/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/clovisTiemtore/PortabilityGuard/releases/tag/v0.1.0
