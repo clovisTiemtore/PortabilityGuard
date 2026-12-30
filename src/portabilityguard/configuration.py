@@ -1,5 +1,6 @@
 """Resolve configurable rule selection and path exclusions."""
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import PurePosixPath, PureWindowsPath
 
@@ -73,14 +74,16 @@ def _normalize_exclusion(value: str) -> str:
     return path.as_posix()
 
 
-def _parse_exclusions(value: str | None) -> tuple[str, ...]:
+def _parse_exclusions(value: str | Iterable[str] | None) -> tuple[str, ...]:
     if value is None:
         return ()
 
+    if isinstance(value, str):
+        value = (part.strip() for part in value.split(","))
+
     exclusions: list[str] = []
-    for raw_exclusion in value.split(","):
-        stripped = raw_exclusion.strip()
-        exclusion = _normalize_exclusion(stripped)
+    for raw_exclusion in value:
+        exclusion = _normalize_exclusion(raw_exclusion)
         if exclusion not in exclusions:
             exclusions.append(exclusion)
     return tuple(exclusions)
@@ -90,9 +93,9 @@ def build_scan_configuration(
     *,
     select: str | None = None,
     ignore: str | None = None,
-    exclude: str | None = None,
+    exclude: str | Iterable[str] | None = None,
 ) -> ScanConfiguration:
-    """Build a validated scan configuration from comma-separated options.
+    """Build a validated scan configuration from rule and path options.
 
     Parameters
     ----------
@@ -101,8 +104,9 @@ def build_scan_configuration(
         selected when omitted.
     ignore : str or None, optional
         Comma-separated rule identifiers to disable after selection.
-    exclude : str or None, optional
-        Comma-separated additional relative path exclusions.
+    exclude : str or iterable of str or None, optional
+        Comma-separated relative paths or an iterable of individual paths.
+        Only the string form splits on commas and strips surrounding spaces.
 
     Returns
     -------

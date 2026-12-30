@@ -64,8 +64,9 @@ class ScanResult:
     errors : tuple of ScanError
         Deterministically ordered discovery and source-analysis errors.
     files_scanned : int, optional
-        Number of discovered regular Python files whose analysis was attempted,
-        including files that produced reading, decoding, or parsing errors.
+        Number of Python sources whose analysis was attempted, including
+        reading, decoding, or parsing failures. An in-memory source counts
+        as one when at least one source rule is enabled.
     """
 
     diagnostics: tuple[Diagnostic, ...]
@@ -351,21 +352,39 @@ def scan_target(
     Source errors affect only their file. Path-collision analysis still runs
     over the available project inventory when another analysis fails.
     """
-    active_configuration = configuration or ScanConfiguration()
     discovery = discover_paths(
         target,
         walk=walk,
-        excluded_paths=active_configuration.excluded_paths,
+        excluded_paths=configuration.excluded_paths if configuration else (),
     )
+    return _scan_sources(
+        discovery.python_files,
+        lambda path: read_python_source(path, source_opener=source_opener),
+        configuration,
+        relative_paths=discovery.relative_paths,
+        discovery_errors=discovery.errors,
+    )
+
+
+def _scan_sources(
+    python_files: tuple[Path, ...],
+    read_source: Callable[[Path], str],
+    configuration: ScanConfiguration | None,
+    *,
+    relative_paths: tuple[str, ...] | None = None,
+    discovery_errors: tuple[ScanError, ...] = (),
+) -> ScanResult:
+    """Analyze sources and run path rules only when an inventory is available."""
+    active_configuration = configuration or ScanConfiguration()
     diagnostics: list[Diagnostic] = []
-    errors = list(discovery.errors)
+    errors = list(discovery_errors)
     source_rules = tuple(
         rule for rule in active_configuration.rules if rule.source_adapter is not None
     )
 
-    for path in discovery.python_files if source_rules else ():
+    for path in python_files if source_rules else ():
         try:
-            source = read_python_source(path, source_opener=source_opener)
+            source = read_source(path)
             if configuration is None:
                 diagnostics.extend(run_source_adapters(source, path))
             else:
@@ -377,12 +396,13 @@ def scan_target(
         except (OSError, SyntaxError, UnicodeError) as error:
             errors.append(ScanError(path, str(error)))
 
-    for rule in active_configuration.rules:
-        if rule.path_adapter is not None:
-            diagnostics.extend(rule.path_adapter(discovery.relative_paths))
+    if relative_paths is not None:
+        for rule in active_configuration.rules:
+            if rule.path_adapter is not None:
+                diagnostics.extend(rule.path_adapter(relative_paths))
 
     return ScanResult(
         diagnostics=sort_diagnostics(diagnostics),
         errors=tuple(sorted(set(errors), key=_error_sort_key)),
-        files_scanned=len(discovery.python_files) if source_rules else 0,
+        files_scanned=len(python_files) if source_rules else 0,
     )
