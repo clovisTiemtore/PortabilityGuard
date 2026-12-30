@@ -139,3 +139,27 @@ def test_diagnose_returns_the_same_findings(options):
     assert diagnose_non_portable_paths(paths, **options) == find_non_portable_paths(
         paths, **options
     )
+
+
+def test_invalid_character_is_reported():
+    result = find_non_portable_paths(["docs/what?.txt"])
+
+    assert _rule_ids(result) == ["PG101"]
+    assert result[0].paths == ("docs/what?.txt",)
+    assert result[0].subject == "what?.txt"
+
+
+def test_control_character_is_reported():
+    assert _rule_ids(find_non_portable_paths(["bad\x01name"])) == ["PG101"]
+
+
+def test_invalid_and_trailing_characters_are_both_reported():
+    result = find_non_portable_paths(["a|b."])
+
+    assert sorted(_rule_ids(result)) == ["PG101", "PG102"]
+
+
+def test_disabling_invalid_characters_also_skips_pg101():
+    result = find_non_portable_paths(["a|b"], check_invalid_characters=False)
+
+    assert result == []
