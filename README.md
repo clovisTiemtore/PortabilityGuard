@@ -293,6 +293,7 @@ holds the original path and `subject` the faulty component.
 | Rule | Finding | Option |
 | --- | --- | --- |
 | `PG100` | Reserved Windows names such as `CON` or `COM1` | `check_reserved_names` |
+| `PG101` | Characters not allowed in Windows names, such as `?` or `*` | `check_invalid_characters` |
 | `PG102` | Names ending with a space or a period | `check_invalid_characters` |
 
 Both options are on by default and are passed by keyword. Backslashes count
