@@ -3,6 +3,7 @@
 from collections.abc import Iterable
 from os import PathLike
 
+from portabilityguard._invalid_character_detector import detect_invalid_characters
 from portabilityguard._path_processing import process_paths
 from portabilityguard._reserved_name_detector import detect_reserved_names
 from portabilityguard._trailing_character_detector import detect_trailing_characters
@@ -24,7 +25,8 @@ def find_non_portable_paths(
     check_reserved_names : bool, default True
         Report reserved Windows names (``PG100``).
     check_invalid_characters : bool, default True
-        Report components ending with a space or a period (``PG102``).
+        Report characters prohibited in Windows names (``PG101``) and
+        components ending with a space or a period (``PG102``).
 
     Returns
     -------
@@ -58,6 +60,9 @@ def find_non_portable_paths(
             )
         if check_invalid_characters:
             diagnostics.extend(
+                detect_invalid_characters(processed.original, processed.components)
+            )
+            diagnostics.extend(
                 detect_trailing_characters(processed.original, processed.components)
             )
 
@@ -79,7 +84,8 @@ def diagnose_non_portable_paths(
     check_reserved_names : bool, default True
         Report reserved Windows names (``PG100``).
     check_invalid_characters : bool, default True
-        Report components ending with a space or a period (``PG102``).
+        Report characters prohibited in Windows names (``PG101``) and
+        components ending with a space or a period (``PG102``).
 
     Returns
     -------
