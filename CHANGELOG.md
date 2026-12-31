@@ -9,8 +9,8 @@ This file records notable changes to PortabilityGuard and follows
 
 - Added `find_non_portable_paths()` and `diagnose_non_portable_paths()` to
   detect relative paths with reserved Windows names (`PG100`), characters not
-  allowed in Windows names (`PG101`), or names ending with a space or a period
-  (`PG102`).
+  allowed in Windows names (`PG101`), names ending with a space or a period
+  (`PG102`), or names and full paths that are too long (`PG103`, `PG104`).
 
 ### Changed
 

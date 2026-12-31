@@ -295,9 +295,15 @@ holds the original path and `subject` the faulty component.
 | `PG100` | Reserved Windows names such as `CON` or `COM1` | `check_reserved_names` |
 | `PG101` | Characters not allowed in Windows names, such as `?` or `*` | `check_invalid_characters` |
 | `PG102` | Names ending with a space or a period | `check_invalid_characters` |
+| `PG103` | Names longer than `max_component_length` (255) | `check_length` |
+| `PG104` | Full paths longer than `max_path_length` (260) | `check_length` |
 
-Both options are on by default and are passed by keyword. Backslashes count
-as separators. The functions never access the filesystem.
+The checks are on by default and are passed by keyword. Lengths are counted
+in UTF-16 code units, and a length equal to the limit is accepted. `PG104` is
+only checked when `base_directory` is given, and counts that directory, the
+separators and a final null. Length findings are potential risks, not
+guarantees. Backslashes count as separators. The functions never access the
+filesystem.
 
 ## Command-line interface
 
