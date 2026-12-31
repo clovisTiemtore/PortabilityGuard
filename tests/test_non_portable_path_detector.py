@@ -163,3 +163,89 @@ def test_disabling_invalid_characters_also_skips_pg101():
     result = find_non_portable_paths(["a|b"], check_invalid_characters=False)
 
     assert result == []
+
+
+def test_long_component_is_reported():
+    result = find_non_portable_paths(["docs/" + "a" * 256])
+
+    assert _rule_ids(result) == ["PG103"]
+    assert result[0].paths == ("docs/" + "a" * 256,)
+    assert result[0].subject == "a" * 256
+
+
+def test_component_of_the_maximum_length_is_accepted():
+    assert find_non_portable_paths(["a" * 255]) == []
+
+
+def test_component_limit_can_be_changed():
+    result = find_non_portable_paths(["abcdef"], max_component_length=5)
+
+    assert _rule_ids(result) == ["PG103"]
+
+
+def test_full_path_is_only_checked_with_a_base_directory():
+    path = "/".join(["a" * 100] * 3)
+
+    assert find_non_portable_paths([path]) == []
+    assert _rule_ids(find_non_portable_paths([path], base_directory="C:/base")) == [
+        "PG104"
+    ]
+
+
+def test_full_path_limit_can_be_changed():
+    result = find_non_portable_paths(["file"], base_directory="/r", max_path_length=7)
+
+    assert _rule_ids(result) == ["PG104"]
+
+
+def test_full_path_length_uses_the_processed_path():
+    # "/r/a/b" has six units, plus the terminating null.
+    assert (
+        find_non_portable_paths(["a//./b"], base_directory="/r", max_path_length=7)
+        == []
+    )
+    result = find_non_portable_paths(["a//./b"], base_directory="/r", max_path_length=6)
+
+    assert _rule_ids(result) == ["PG104"]
+    assert result[0].paths == ("a//./b",)
+
+
+def test_length_check_can_be_disabled():
+    result = find_non_portable_paths(
+        ["a" * 256], check_length=False, base_directory="/r", max_path_length=1
+    )
+
+    assert result == []
+
+
+def test_length_findings_come_after_the_name_findings():
+    result = find_non_portable_paths(["con/" + "a" * 256 + "."])
+
+    assert _rule_ids(result) == ["PG100", "PG102", "PG103"]
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        {"max_component_length": 0},
+        {"max_path_length": -1},
+        {"max_component_length": True},
+        {"base_directory": ""},
+    ],
+)
+def test_invalid_length_options_are_rejected_even_without_paths(options):
+    with pytest.raises((TypeError, ValueError)):
+        find_non_portable_paths([], **options)
+
+
+def test_length_options_are_ignored_when_the_check_is_disabled():
+    assert find_non_portable_paths([], check_length=False, max_path_length=0) == []
+
+
+def test_diagnose_accepts_the_length_options():
+    options = {"max_component_length": 3, "base_directory": "/r", "max_path_length": 8}
+    paths = ["abcd", "ok"]
+
+    assert diagnose_non_portable_paths(paths, **options) == find_non_portable_paths(
+        paths, **options
+    )
