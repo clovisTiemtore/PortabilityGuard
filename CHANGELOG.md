@@ -5,7 +5,11 @@ This file records notable changes to PortabilityGuard and follows
 
 ## [Unreleased]
 
-No changes are listed yet.
+### Changed
+
+- Extended PG002 to recognize statically identifiable `io.open()` and
+  `pathlib.Path.open()` calls, including supported imports and simple Path
+  assignments, while handling shadowing and ambiguous calls conservatively.
 
 ## [0.1.0] - 2026-12-29
 
