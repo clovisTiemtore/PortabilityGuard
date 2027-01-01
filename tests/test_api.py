@@ -59,6 +59,17 @@ def test_source_uses_label_without_discovery_or_file_reads(
     assert scan_source("value = 1").diagnostics == ()
 
 
+@pytest.mark.parametrize(
+    "label", ["notebook://session/cell-1", "./app.py", "src//app.py"]
+)
+def test_source_preserves_literal_label_for_diagnostics_and_errors(label: str) -> None:
+    result = scan_source('open("notes.txt")', file_path=label)
+    assert result.diagnostics[0].paths == (label,)
+
+    broken = scan_source("def broken(:", file_path=label)
+    assert broken.errors[0].path == label
+
+
 def test_source_syntax_error_is_returned_without_output(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
@@ -67,7 +78,7 @@ def test_source_syntax_error_is_returned_without_output(
     assert result.diagnostics == ()
     (error,) = result.errors
     assert isinstance(error, ScanError)
-    assert error.path == Path("<string>")
+    assert error.path == "<string>"
     assert error.message
     assert capsys.readouterr() == ("", "")
 
@@ -82,7 +93,7 @@ def test_source_reports_parser_resource_limits(
     monkeypatch.setattr(scanner, "run_source_adapters", fail)
     result = scan_source("pass", file_path="sample.py")
     assert result.errors == (
-        ScanError(Path("sample.py"), "analysis exceeded parser resource limits"),
+        ScanError("sample.py", "analysis exceeded parser resource limits"),
     )
 
 
@@ -112,12 +123,22 @@ def test_rule_options_use_selection_then_ignore(scan, tmp_path: Path) -> None:
     assert scan(value, select="PG001,PG002", ignore=()).diagnostics == (
         scan(value, select=("PG001", "PG002")).diagnostics
     )
+    assert scan(value, ignore="PG001,PG002").diagnostics == (
+        scan(value, ignore=["PG001", "PG002"]).diagnostics
+    )
 
 
 @pytest.mark.parametrize("scan", [scan_project, scan_source])
 @pytest.mark.parametrize(
     "options",
-    [{"select": ["PG999"]}, {"ignore": "PG999"}, {"select": [""]}, {"ignore": ""}],
+    [
+        {"select": ["PG999"]},
+        {"ignore": "PG999"},
+        {"select": [""]},
+        {"ignore": ""},
+        {"select": ["PG001,PG002"]},
+        {"ignore": ["PG001,PG002"]},
+    ],
 )
 def test_invalid_rule_options_raise_configuration_error(scan, options) -> None:
     with pytest.raises(ConfigurationError):

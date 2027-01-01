@@ -16,7 +16,7 @@ from portabilityguard.diagnostic_adapters import (
 )
 from portabilityguard.diagnostics import Diagnostic, RuleId
 
-SourceAdapter = Callable[[str, Path], list[Diagnostic]]
+SourceAdapter = Callable[[str, Path | str], list[Diagnostic]]
 PathAdapter = Callable[[Iterable[str]], list[Diagnostic]]
 
 

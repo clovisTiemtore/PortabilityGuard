@@ -43,16 +43,24 @@ assert result.diagnostics[0].line_number == 1
 ```
 
 The optional `file_path` labels diagnostics and errors. It defaults to
-`<string>` and the scanner never opens it. A string provides no inventory of
-neighboring paths, so `scan_source()` skips PG005 (case-insensitive path
-collisions) even when explicitly selected. Use `scan_project()` on the
-directory to check for collisions.
+`<string>` and the scanner never opens it. A string label such as
+`notebook://session/cell-1` appears unchanged in `Diagnostic.paths` and
+`ScanError.path`. Project scans still report errors with `pathlib.Path` objects.
+
+In-memory source provides no inventory of neighboring paths, so
+`scan_source()` skips PG005 (case-insensitive path collisions) even when
+explicitly selected. Use `scan_project()` on the directory to check for
+collisions.
 
 ## Options and results
 
 Both functions accept `select` and `ignore` as comma-separated strings or
-iterables of rule IDs. By default, all applicable rules run. An empty
-`select` iterable disables every rule. The scanner applies `ignore` after
+iterables of rule IDs. Each item must be a single ID. For example,
+`select="PG001,PG002"` and `select=["PG001", "PG002"]` are equivalent,
+while `select=["PG001,PG002"]` raises `ConfigurationError`.
+
+By default, all applicable rules run. An empty `select` iterable disables
+every rule. The scanner applies `ignore` after
 `select`. Only `scan_project()` accepts `exclude`, in the same formats.
 Use `exclude=["data,old"]` to omit the single directory named `data,old`.
 The string `exclude="data,old"` omits two names, `data` and `old`.

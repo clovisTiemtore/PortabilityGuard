@@ -6,7 +6,7 @@ import tokenize
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TextIO
+from typing import TextIO, TypeVar
 
 from portabilityguard.configuration import ScanConfiguration
 from portabilityguard.diagnostics import Diagnostic
@@ -16,6 +16,7 @@ _EXCLUDED_DIRECTORIES = frozenset({".git", ".venv", "venv", "__pycache__"})
 
 WalkFunction = Callable[..., Iterable[tuple[str, list[str], list[str]]]]
 SourceOpener = Callable[[Path], TextIO]
+_SourcePath = TypeVar("_SourcePath", str, Path)
 
 
 @dataclass(frozen=True)
@@ -24,13 +25,13 @@ class ScanError:
 
     Parameters
     ----------
-    path : pathlib.Path
-        Path whose discovery, reading, or analysis failed.
+    path : pathlib.Path or str
+        Project path or in-memory source label associated with the error.
     message : str
         Human-readable error details.
     """
 
-    path: Path
+    path: Path | str
     message: str
 
 
@@ -76,7 +77,7 @@ class ScanResult:
 
 def _error_sort_key(error: ScanError) -> tuple[str, str, str]:
     """Return a total ordering key for analysis errors."""
-    path = error.path.as_posix()
+    path = error.path.as_posix() if isinstance(error.path, Path) else error.path
     return (path.casefold(), path, error.message)
 
 
@@ -273,12 +274,11 @@ def run_source_adapters(
     SyntaxError
         If the source cannot be parsed as Python.
     """
-    path = Path(file_path)
     return [
         diagnostic
         for rule in (RULES if rules is None else rules)
         if (adapter := rule.source_adapter) is not None
-        for diagnostic in adapter(source, path)
+        for diagnostic in adapter(source, file_path)
     ]
 
 
@@ -367,8 +367,8 @@ def scan_target(
 
 
 def _scan_sources(
-    python_files: tuple[Path, ...],
-    read_source: Callable[[Path], str],
+    python_files: tuple[_SourcePath, ...],
+    read_source: Callable[[_SourcePath], str],
     configuration: ScanConfiguration | None,
     *,
     relative_paths: tuple[str, ...] | None = None,

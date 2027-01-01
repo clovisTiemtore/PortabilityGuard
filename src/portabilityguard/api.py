@@ -3,11 +3,7 @@
 from collections.abc import Iterable
 from pathlib import Path
 
-from portabilityguard.configuration import (
-    ConfigurationError,
-    ScanConfiguration,
-    build_scan_configuration,
-)
+from portabilityguard.configuration import ConfigurationError, build_scan_configuration
 from portabilityguard.scanner import ScanError, ScanResult, _scan_sources, scan_target
 
 __all__ = [
@@ -17,29 +13,6 @@ __all__ = [
     "scan_project",
     "scan_source",
 ]
-
-
-def _rule_option(value: str | Iterable[str] | None) -> str | None:
-    """Adapt rule collections to the existing comma-separated options."""
-    if value is None or isinstance(value, str):
-        return value
-    items = tuple(value)
-    return ",".join(items) if items else None
-
-
-def _configuration(
-    select: str | Iterable[str] | None,
-    ignore: str | Iterable[str] | None,
-    exclude: str | Iterable[str] | None = None,
-) -> ScanConfiguration:
-    """Validate options and distinguish an empty selection from the default."""
-    selected = _rule_option(select)
-    configuration = build_scan_configuration(
-        select=selected, ignore=_rule_option(ignore), exclude=exclude
-    )
-    if select is not None and selected is None:
-        return ScanConfiguration(rules=(), excluded_paths=configuration.excluded_paths)
-    return configuration
 
 
 def scan_project(
@@ -56,7 +29,7 @@ def scan_project(
     target : str or pathlib.Path
         Python file or project directory.
     select : str or iterable of str, optional
-        Rule IDs to run. Use a comma-separated string or an iterable of IDs.
+        Rule IDs to run. Use a comma-separated string or one ID per iterable item.
         Omitting this option enables all rules. An empty iterable enables none.
     ignore : str or iterable of str, optional
         Rule IDs to disable after selection, in the same format as ``select``.
@@ -90,7 +63,9 @@ def scan_project(
     ...     print(result.files_scanned, result.diagnostics[0].rule_id)
     1 PG002
     """
-    configuration = _configuration(select, ignore, exclude)
+    configuration = build_scan_configuration(
+        select=select, ignore=ignore, exclude=exclude
+    )
     return scan_target(Path(target), configuration=configuration)
 
 
@@ -108,9 +83,10 @@ def scan_source(
     source : str
         Python source text.
     file_path : str or pathlib.Path, optional
-        Label for diagnostics and errors. The file need not exist.
+        Label for diagnostics and errors. String labels are preserved exactly.
+        The file need not exist.
     select : str or iterable of str, optional
-        Comma-separated rule IDs or an iterable of IDs. By default all
+        Comma-separated rule IDs or one ID per iterable item. By default all
         source rules run. An empty iterable enables none.
     ignore : str or iterable of str, optional
         Rule IDs to disable after selection, in the same format as ``select``.
@@ -142,5 +118,5 @@ def scan_source(
     """
     if not isinstance(source, str):
         raise TypeError("source must be a string")
-    configuration = _configuration(select, ignore)
-    return _scan_sources((Path(file_path),), lambda _: source, configuration)
+    configuration = build_scan_configuration(select=select, ignore=ignore)
+    return _scan_sources((file_path,), lambda _: source, configuration)
