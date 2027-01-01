@@ -105,7 +105,7 @@ their results. Use `Closes #123` when the PR resolves an issue.
 Ask another contributor to review the PR. Address feedback on the same branch
 and resolve conversations once the changes have been reviewed. The `main`
 ruleset requires an up-to-date branch, at least one approving review, resolved
-review conversations, and seven passing CI checks. These are pytest on Ubuntu
-and Windows with Python 3.10, 3.11, and 3.12, plus pre-commit. New
+review conversations, and ten passing CI checks. These are pytest on Ubuntu,
+Windows, and macOS with Python 3.10, 3.11, and 3.12, plus pre-commit. New
 commits can dismiss an existing approval, so request another review when
 needed.

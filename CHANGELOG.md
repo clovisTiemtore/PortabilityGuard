@@ -12,11 +12,6 @@ This file records notable changes to PortabilityGuard and follows
   allowed in Windows names (`PG101`), names ending with a space or a period
   (`PG102`), or names and full paths that are too long (`PG103`, `PG104`).
 
-### Changed
-
-- Stopped running the pytest workflow on macOS, whose jobs often stayed queued
-  until they were cancelled.
-
 ## [0.1.0] - 2026-12-29
 
 Release planned for 2026-12-29. Publication to PyPI remains pending.
