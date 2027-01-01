@@ -15,7 +15,7 @@ release is planned for 2026-12-29; publication remains pending.
 ## Features
 
 - `find_absolute_paths(source)` detects hard-coded POSIX and Windows paths.
-- `find_missing_encodings(source)` detects text-mode `open()` calls that rely on
+- `find_missing_encodings(source)` detects text-mode file open calls that rely on
   the system's default encoding.
 - `find_platform_specific_env_vars(source)` detects direct reads of `APPDATA` and
   `LOCALAPPDATA` through `os.environ[...]`.
@@ -168,12 +168,35 @@ print(find_missing_encodings(source))
 # [(1, 'open() uses text mode without an explicit encoding; results may vary across platforms.')]
 ```
 
-The rule recognizes direct `open()` calls, including the default text mode.
-A missing encoding or a literal `None` selects the default encoding. The
-detector checks the fourth positional argument and the `encoding` keyword.
-Binary, invalid, ambiguous, and dynamic modes are skipped, as are calls with
-unpacked arguments. Method calls such as `Path.open()`, aliases, and name
-resolution are outside its scope.
+The rule recognizes built-in `open()`, `io.open()`, and `Path.open()` calls
+when their imports and receivers can be identified statically. Aliases such as
+`import io as streams`, `import pathlib as pl`, `from io import open as
+stream_open`, and `from pathlib import Path as P` are supported. For example:
+
+```python
+import io
+from pathlib import Path
+
+io.open("report.txt")          # PG002
+path = Path("config.txt")
+path.open(mode="r")            # PG002
+path.open(encoding="utf-8")    # No PG002
+```
+
+A missing encoding or a literal `None` selects the default encoding. The rule
+checks positional and keyword arguments using each call's signature: `mode`
+and `encoding` are the second and fourth arguments of `open()` and `io.open()`,
+and the first and third arguments of `Path.open()`. Binary modes, dynamic or
+invalid modes, unpacking, duplicate or unrecognized arguments, and non-`None`
+encoding expressions are skipped.
+
+Name tracking covers direct imports and simple assignments from a known Path
+constructor or Path variable. Rebinding and shadowing invalidate known names;
+assignments in conditional or complex control flow are treated conservatively.
+The detector does not infer types across calls, parameters, attributes or
+containers, resolve dynamic imports, follow runtime mutation or monkey-patching,
+or evaluate expressions. Some valid calls are therefore deliberately skipped.
+Analyzed source is never executed.
 
 ### Windows environment variables
 
