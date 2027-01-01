@@ -62,7 +62,8 @@ def find_non_portable_paths(
     Notes
     -----
     ``Diagnostic.paths`` holds the original spelling of the path and
-    ``Diagnostic.subject`` the faulty component. The result does not depend
+    ``Diagnostic.subject`` the faulty component, or ``None`` for ``PG104``,
+    which concerns the full path. The result does not depend
     on the order or the type of ``paths``. Length findings are potential
     risks, not guarantees, and a length equal to its threshold is accepted.
     The length options are checked even when ``paths`` is empty, unless
