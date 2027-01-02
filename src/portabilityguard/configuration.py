@@ -1,5 +1,6 @@
 """Resolve configurable rule selection and path exclusions."""
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import PurePosixPath, PureWindowsPath
 
@@ -27,11 +28,14 @@ class ScanConfiguration:
     excluded_paths: tuple[str, ...] = ()
 
 
-def _parse_rule_ids(value: str | None, option: str) -> tuple[str, ...] | None:
+def _parse_rule_ids(
+    value: str | Iterable[str] | None, option: str
+) -> tuple[str, ...] | None:
     if value is None:
         return None
 
-    identifiers = tuple(part.strip() for part in value.split(","))
+    items = value.split(",") if isinstance(value, str) else value
+    identifiers = tuple(item.strip() for item in items)
     if any(not identifier for identifier in identifiers):
         raise ConfigurationError(f"--{option} contains an empty rule identifier.")
     return identifiers
@@ -73,14 +77,16 @@ def _normalize_exclusion(value: str) -> str:
     return path.as_posix()
 
 
-def _parse_exclusions(value: str | None) -> tuple[str, ...]:
+def _parse_exclusions(value: str | Iterable[str] | None) -> tuple[str, ...]:
     if value is None:
         return ()
 
+    if isinstance(value, str):
+        value = (part.strip() for part in value.split(","))
+
     exclusions: list[str] = []
-    for raw_exclusion in value.split(","):
-        stripped = raw_exclusion.strip()
-        exclusion = _normalize_exclusion(stripped)
+    for raw_exclusion in value:
+        exclusion = _normalize_exclusion(raw_exclusion)
         if exclusion not in exclusions:
             exclusions.append(exclusion)
     return tuple(exclusions)
@@ -88,21 +94,23 @@ def _parse_exclusions(value: str | None) -> tuple[str, ...]:
 
 def build_scan_configuration(
     *,
-    select: str | None = None,
-    ignore: str | None = None,
-    exclude: str | None = None,
+    select: str | Iterable[str] | None = None,
+    ignore: str | Iterable[str] | None = None,
+    exclude: str | Iterable[str] | None = None,
 ) -> ScanConfiguration:
-    """Build a validated scan configuration from comma-separated options.
+    """Build a validated scan configuration from rule and path options.
 
     Parameters
     ----------
-    select : str or None, optional
-        Comma-separated rule identifiers to enable. All catalog rules are
-        selected when omitted.
-    ignore : str or None, optional
-        Comma-separated rule identifiers to disable after selection.
-    exclude : str or None, optional
-        Comma-separated additional relative path exclusions.
+    select : str or iterable of str or None, optional
+        Comma-separated rule identifiers or one identifier per item.
+        All catalog rules are selected when omitted.
+    ignore : str or iterable of str or None, optional
+        Rule identifiers to disable after selection, in the same format as
+        ``select``.
+    exclude : str or iterable of str or None, optional
+        Comma-separated relative paths or an iterable of individual paths.
+        Only the string form splits on commas and strips surrounding spaces.
 
     Returns
     -------
