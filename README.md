@@ -25,6 +25,8 @@ release is planned for 2026-12-29; publication remains pending.
   Python OS API calls.
 - `find_case_insensitive_collisions(paths)` groups relative paths that can
   collide on case-insensitive filesystems.
+- `find_non_portable_paths(paths)` reports relative paths with names that are
+  not valid on every operating system, as `Diagnostic` objects.
 - The command-line scanner runs all six rules against one Python file or a
   complete project without executing the analyzed code.
 - The installable `portabilityguard` command presents structured diagnostics,
@@ -126,12 +128,12 @@ The source adapters take source text and a file path label, and propagate
 path strings. The adapters work with caller-supplied data, so a scanner can
 handle file discovery, reading, and errors separately.
 
-`PG100`–`PG199` is provisionally reserved for the external filename rules in
+`PG100`–`PG104` are the filename rules agreed in
 [issue #25](https://github.com/clovisTiemtore/PortabilityGuard/issues/25).
-The range and individual assignments are subject to agreement with the
-contributors. The model accepts rule identifiers as strings so an external
-detector can construct a diagnostic using the original path and the affected
-component as `subject`.
+They are available through `find_non_portable_paths()`, described below, and
+are not run by the command-line scanner yet. The model accepts rule
+identifiers as strings so an external detector can construct a diagnostic
+using the original path and the affected component as `subject`.
 
 ### Hard-coded absolute paths
 
@@ -294,6 +296,39 @@ The detector works entirely on the supplied strings. A shared directory prefix
 alone creates no collision. Symbolic links, filesystem-specific Unicode
 normalization, and filename restrictions are outside its scope.
 
+### Non-portable path names
+
+```python
+from portabilityguard import find_non_portable_paths
+
+paths = ["src/aux.txt", "docs/notes.", "src/main.py"]
+for finding in find_non_portable_paths(paths):
+    print(finding.rule_id, finding.paths, finding.subject)
+# PG102 ('docs/notes.',) notes.
+# PG100 ('src/aux.txt',) aux.txt
+```
+
+`find_non_portable_paths(paths)` checks each component of relative paths and
+returns a list of `Diagnostic` objects, empty if nothing is found. `paths`
+holds the original path and `subject` the faulty component. `subject` is
+`None` for `PG104`, which concerns the full path and no single component.
+`diagnose_non_portable_paths(paths)` returns the same result.
+
+| Rule | Finding | Option |
+| --- | --- | --- |
+| `PG100` | Reserved Windows names such as `CON` or `COM1` | `check_reserved_names` |
+| `PG101` | Characters not allowed in Windows names, such as `?` or `*` | `check_invalid_characters` |
+| `PG102` | Names ending with a space or a period | `check_invalid_characters` |
+| `PG103` | Names longer than `max_component_length` (255) | `check_length` |
+| `PG104` | Full paths longer than `max_path_length` (260) | `check_length` |
+
+The checks are on by default and are passed by keyword. Lengths are counted
+in UTF-16 code units, and a length equal to the limit is accepted. `PG104` is
+only checked when `base_directory` is given, and counts that directory, the
+separators and a final null. Length findings are potential risks, not
+guarantees. Backslashes count as separators. The functions never access the
+filesystem.
+
 ## Command-line interface
 
 Scan a Python file or an entire directory from the terminal:
@@ -342,9 +377,9 @@ collision group.
 Use `--list-rules` to display the ordered identifiers and descriptions without
 providing a scan target. The rule catalog is also the single source used by
 the scanner and text presentation. Its definitions accept string identifiers
-and source- or path-based adapters so rules in the reserved `PG100`–`PG104`
-range can be integrated later; those external detectors are not implemented or
-enabled yet. Rule listing is text-only, so combining `--list-rules` with
+and source- or path-based adapters so the `PG100`–`PG104` rules can be added
+to the scanner later. They exist in the Python API but are not enabled in the
+command-line scanner yet. Rule listing is text-only, so combining `--list-rules` with
 `--format json` is rejected.
 
 `--select` accepts a comma-separated list and enables only those rules. When it
