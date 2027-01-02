@@ -5,21 +5,45 @@ This file records notable changes to PortabilityGuard and follows
 
 ## [Unreleased]
 
+## 0.2.0 - release date pending
+
+In preparation; not yet published. Maintainers will agree on the final date.
+
 ### Added
 
 - Added `find_non_portable_paths()` and `diagnose_non_portable_paths()` to
   detect relative paths with reserved Windows names (`PG100`), characters not
   allowed in Windows names (`PG101`), names ending with a space or a period
   (`PG102`), or names and full paths that are too long (`PG103`, `PG104`).
+- Added `portabilityguard.api.scan_project()` and `scan_source()` with rule
+  selection, project exclusions, structured results and exact virtual labels.
+  In-memory analysis skips all path-inventory rules.
+- Integrated ARCANE rules PG100–PG104 into the CLI and project scanner with
+  independent selection/ignoring and one shared detector call per inventory.
+  Files and directories, including non-Python files, respect existing exclusions
+  and symlink protections. PG005 remains independently available.
+- Supplied absolute directory/single-file-parent bases for PG104 estimates,
+  preserving UTF-16 thresholds and original diagnostic fields. Text reports
+  show actual lengths and limits; JSON retains its existing schema.
+- Extended cross-platform synthetic demonstrations and distribution validation
+  to all eleven rules and the public scanning API, with offline installations
+  of both artifacts after staging sdist build tools.
+- Credited ARCANE contributors [Emilie-Th](https://github.com/Emilie-Th),
+  [Jlos75](https://github.com/Jlos75) and [Davy-37](https://github.com/Davy-37),
+  preserving their detector implementation, public APIs and merged history.
+
 ### Changed
 
+- Prepared package version 0.2.0 with zero runtime dependencies and the existing
+  protected release workflow. Updated the guide for the configured Trusted
+  Publisher and future release approval.
 - Extended PG002 to recognize statically identifiable `io.open()` and
   `pathlib.Path.open()` calls, including supported imports and simple Path
   assignments, while handling shadowing and ambiguous calls conservatively.
 
 ## [0.1.0] - 2026-12-29
 
-Release planned for 2026-12-29. Publication to PyPI remains pending.
+Published on PyPI as version 0.1.0.
 
 ### Added
 

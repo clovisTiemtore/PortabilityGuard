@@ -107,7 +107,7 @@ def scan_source(
     Notes
     -----
     A source string has no project path inventory. Rules that require one,
-    such as PG005 (case-insensitive path collisions), are skipped even when
+    PG005 and PG100–PG104, are skipped even when
     explicitly selected. Use ``scan_project`` for those rules.
 
     Examples

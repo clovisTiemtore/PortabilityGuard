@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "portabilityguard"
-version = "0.1.0"
+version = "0.2.0"
 description = "A static analysis library to detect cross-platform compatibility issues in Python code."
 readme = "README.md"
 requires-python = ">=3.10"

@@ -15,7 +15,7 @@ def test_distribution_metadata_is_release_ready():
         )
     }
 
-    assert distribution_metadata["Version"] == "0.1.0"
+    assert distribution_metadata["Version"] == "0.2.0"
     assert distribution_metadata["Requires-Python"] == ">=3.10"
     assert distribution_metadata["License-Expression"] == "MIT"
     assert {

@@ -15,21 +15,25 @@ from email import message_from_bytes
 from pathlib import Path
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
-EXPECTED_VERSION = "0.1.0"
-EXPECTED_RULE_IDS = {"PG001", "PG002", "PG003", "PG004", "PG005", "PG006"}
-EXPECTED_SOURCE_RULE_IDS = EXPECTED_RULE_IDS - {"PG005"}
+EXPECTED_VERSION = "0.2.0"
+EXPECTED_CORE_RULE_IDS = {"PG001", "PG002", "PG003", "PG004", "PG005", "PG006"}
+EXPECTED_PATH_RULE_IDS = {"PG005", "PG100", "PG101", "PG102", "PG103", "PG104"}
+EXPECTED_RULE_IDS = EXPECTED_CORE_RULE_IDS | EXPECTED_PATH_RULE_IDS
+EXPECTED_SOURCE_RULE_IDS = EXPECTED_CORE_RULE_IDS - {"PG005"}
 EXPECTED_PUBLIC_API = {
     "Diagnostic",
     "RuleId",
     "diagnose_absolute_paths",
     "diagnose_case_insensitive_collisions",
     "diagnose_missing_encodings",
+    "diagnose_non_portable_paths",
     "diagnose_platform_specific_commands",
     "diagnose_platform_specific_env_vars",
     "diagnose_platform_specific_os_calls",
     "find_absolute_paths",
     "find_case_insensitive_collisions",
     "find_missing_encodings",
+    "find_non_portable_paths",
     "find_platform_specific_commands",
     "find_platform_specific_env_vars",
     "find_platform_specific_os_calls",
@@ -163,6 +167,9 @@ def _validate_sdist_contents(source_distribution: Path) -> None:
         f"{root}/LICENSE",
         f"{root}/README.md",
         f"{root}/docs/release.md",
+        f"{root}/docs/api.md",
+        f"{root}/docs/architecture.md",
+        f"{root}/examples/arcane_synthetic_demo.py",
         f"{root}/pyproject.toml",
         f"{root}/scripts/validate_package.py",
     }
@@ -229,6 +236,13 @@ def _validate_installed_package(
         raise RuntimeError("The console entry point reports an unexpected version.")
     if module_version.stdout != console_version.stdout:
         raise RuntimeError("The installed entry points report different versions.")
+
+    catalog = _expect_exit_code(
+        [str(console), "--list-rules"], cwd=outside_repository, expected=0
+    )
+    listed_rules = [line.split()[0] for line in catalog.stdout.splitlines()[1:]]
+    if listed_rules != sorted(EXPECTED_RULE_IDS) or catalog.stderr:
+        raise RuntimeError("The installed catalog must list exactly eleven rules.")
 
     text_result = _expect_exit_code(
         [str(console), "--no-color", str(issue_file)],
@@ -349,7 +363,61 @@ assert package.find_platform_specific_commands(
 )
 assert package.find_case_insensitive_collisions(["README.md", "readme.md"])
 assert package.find_platform_specific_os_calls('import os\\nos.fork()')
-assert {{member.value for member in package.RuleId}} == {EXPECTED_RULE_IDS!r}
+assert {{member.value for member in package.RuleId}} == {EXPECTED_CORE_RULE_IDS!r}
+
+from pathlib import Path
+from portabilityguard import api, scanner
+from portabilityguard.rules import RULES_BY_ID
+
+assert set(api.__all__) == {{
+    "ConfigurationError", "ScanError", "ScanResult", "scan_project", "scan_source"
+}}
+assert set(RULES_BY_ID) == {EXPECTED_RULE_IDS!r}
+label = "notebook://session/CON./cell"
+source = (
+    'import io\\nfrom pathlib import Path as P\\n'
+    'io.open("data.txt")\\np = P("data.txt")\\np.open()'
+)
+result = api.scan_source(source, label, select="PG002")
+assert len(result.diagnostics) == 2
+assert all(item.paths == (label,) for item in result.diagnostics)
+assert api.scan_source('def broken(:', label).errors[0].path == label
+path_rule_ids = {EXPECTED_PATH_RULE_IDS!r}
+assert api.scan_source(
+    'def broken(:', label, select=path_rule_ids
+) == api.ScanResult((), (), 0)
+assert len(api.scan_project("issues.py").diagnostics) == 5
+
+inventory = ("README.md", "readme.md", "CON.txt", "bad?.json", "folder.", "x" * 256)
+def synthetic_discovery(target, **options):
+    return scanner.DiscoveryResult((Path("broken.py"),), inventory, ())
+scanner.discover_paths = synthetic_discovery
+paths = api.scan_project(".", select={EXPECTED_PATH_RULE_IDS!r})
+assert {{item.rule_id for item in paths.diagnostics}} == {EXPECTED_PATH_RULE_IDS!r}
+assert paths.files_scanned == 0 and not paths.errors
+assert all(item.line_number is None for item in paths.diagnostics)
+assert len(paths.diagnostics) == len(set(paths.diagnostics))
+for rule_id in {EXPECTED_PATH_RULE_IDS!r}:
+    selected = api.scan_project(".", select=rule_id)
+    assert {{item.rule_id for item in selected.diagnostics}} == {{rule_id}}
+    ignored = api.scan_project(".", select={EXPECTED_PATH_RULE_IDS!r}, ignore=rule_id)
+    remaining = {{item.rule_id for item in ignored.diagnostics}}
+    assert remaining == path_rule_ids - {{rule_id}}
+
+from contextlib import redirect_stdout
+from io import StringIO
+from portabilityguard import cli
+from portabilityguard.json_output import format_json_report
+from portabilityguard.presentation import format_report
+output = StringIO()
+with redirect_stdout(output):
+    code = cli.main([
+        ".", "--select", ",".join(sorted(path_rule_ids)), "--format", "json"
+    ])
+assert code == 1
+assert output.getvalue().strip() == format_json_report(".", paths)
+text = format_report(paths, color=False)
+assert "256" in text and "255" in text and "260" in text
 
 distribution = metadata.distribution("portabilityguard")
 assert distribution.version == "{EXPECTED_VERSION}"
@@ -390,11 +458,28 @@ def _install_and_validate(
         "install",
         "--disable-pip-version-check",
         "--no-deps",
+        "--no-index",
     ]
-    if artifact.suffix == ".whl":
-        install_command.append("--no-index")
-    else:
-        install_command.append("--no-cache-dir")
+    if artifact.suffix != ".whl":
+        # Stage build tools before the offline, isolated sdist installation.
+        wheelhouse = temporary_root / "build-wheelhouse"
+        wheelhouse.mkdir()
+        _run(
+            [
+                sys.executable,
+                "-m",
+                "pip",
+                "download",
+                "--disable-pip-version-check",
+                "--only-binary=:all:",
+                "--dest",
+                str(wheelhouse),
+                "setuptools>=77.0.0",
+                "wheel",
+            ],
+            cwd=temporary_root,
+        )
+        install_command.extend(["--no-cache-dir", "--find-links", str(wheelhouse)])
     install_command.append(str(artifact))
     _run(install_command, cwd=temporary_root)
 

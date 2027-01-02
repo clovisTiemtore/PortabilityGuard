@@ -9,6 +9,7 @@ EXAMPLES_ROOT = Path(__file__).resolve().parent
 REPOSITORY_ROOT = EXAMPLES_ROOT.parent
 PROBLEM_PROJECT = EXAMPLES_ROOT / "problematic_project"
 PORTABLE_PROJECT = EXAMPLES_ROOT / "portable_project"
+ARCANE_DEMO = EXAMPLES_ROOT / "arcane_synthetic_demo.py"
 PG005_DEMO = EXAMPLES_ROOT / "pg005_synthetic_demo.py"
 
 
@@ -31,7 +32,7 @@ def _run_demonstration(
 
 
 def main() -> int:
-    """Run the problematic, portable, and synthetic PG005 demonstrations."""
+    """Run source and synthetic path demonstrations covering all eleven rules."""
     module_command = (sys.executable, "-m", "portabilityguard", "--no-color")
     _run_demonstration(
         "problematic project",
@@ -46,6 +47,11 @@ def main() -> int:
     _run_demonstration(
         "synthetic PG005 collision",
         (sys.executable, PG005_DEMO),
+        expected_exit_code=1,
+    )
+    _run_demonstration(
+        "synthetic ARCANE filenames",
+        (sys.executable, ARCANE_DEMO),
         expected_exit_code=1,
     )
     print("\nAll demonstration results matched their expectations.")

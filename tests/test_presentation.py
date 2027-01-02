@@ -88,7 +88,12 @@ def test_format_rule_list_uses_catalog_order_and_descriptions() -> None:
         "  PG003  Platform-specific environment variable\n"
         "  PG004  Platform-specific command\n"
         "  PG005  Case-insensitive path collision\n"
-        "  PG006  Platform-specific OS API call"
+        "  PG006  Platform-specific OS API call\n"
+        "  PG100  Reserved Windows device name\n"
+        "  PG101  Invalid filename character\n"
+        "  PG102  Trailing space or period\n"
+        "  PG103  Excessive file or directory component length\n"
+        "  PG104  Excessive full path length"
     )
 
 
@@ -120,6 +125,7 @@ def test_format_path_diagnostic_groups_every_relative_path() -> None:
     assert format_diagnostic(diagnostic, color=False) == (
         "PG005\n"
         "       Case-insensitive path collision\n"
+        "       Paths collide on a case-insensitive filesystem.\n"
         "       Paths:\n"
         "         docs/README.md\n"
         "         docs/readme.md\n"
@@ -130,7 +136,7 @@ def test_format_path_diagnostic_groups_every_relative_path() -> None:
 
 def test_format_unknown_path_rule_supports_future_detectors() -> None:
     diagnostic = Diagnostic(
-        rule_id="PG100",
+        rule_id="PG900",
         paths=("assets/CON.txt",),
         message="Filename is reserved on Windows.",
         platform="Windows",
@@ -139,7 +145,7 @@ def test_format_unknown_path_rule_supports_future_detectors() -> None:
     )
 
     assert format_diagnostic(diagnostic, color=False) == (
-        "PG100\n"
+        "PG900\n"
         "       Filename is reserved on Windows.\n"
         "       Paths:\n"
         "         assets/CON.txt\n"
@@ -151,14 +157,14 @@ def test_format_unknown_path_rule_supports_future_detectors() -> None:
 
 def test_format_diagnostic_handles_missing_paths() -> None:
     diagnostic = Diagnostic(
-        rule_id="PG104",
+        rule_id="PG904",
         paths=(),
         line_number=4,
         message="Generic portability finding.",
     )
 
     assert format_diagnostic(diagnostic, color=False) == (
-        "PG104  line 4\n       Generic portability finding."
+        "PG904  line 4\n       Generic portability finding."
     )
 
 

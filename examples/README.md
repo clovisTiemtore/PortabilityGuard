@@ -1,6 +1,6 @@
 # PortabilityGuard examples
 
-These examples demonstrate the six rules planned for PortabilityGuard 0.1.0.
+These examples demonstrate the eleven rules prepared for PortabilityGuard 0.2.0.
 They are static-analysis fixtures: PortabilityGuard reads and parses the source
 files but never imports or executes them.
 
@@ -74,6 +74,31 @@ python examples/pg005_synthetic_demo.py
 
 Expected result: exit code `1`, one `PG005` diagnostic listing both synthetic
 paths, one Python file scanned, and no analysis errors.
+
+## Safe ARCANE filename demonstration
+
+[`arcane_synthetic_demo.py`](arcane_synthetic_demo.py) passes a synthetic
+inventory through the real scanner and CLI. It never creates invalid names:
+
+| Rule | Synthetic example |
+| --- | --- |
+| PG100 | `CON.txt` |
+| PG101 | `bad?.json` |
+| PG102 | `folder.` (directory) |
+| PG103 | A component of 256 `x` characters |
+| PG104 | That component combined with the absolute project directory |
+
+```sh
+python examples/arcane_synthetic_demo.py
+python examples/arcane_synthetic_demo.py --select PG100,PG104 --format json
+```
+
+The default produces five findings, one Python file scanned, no analysis
+errors, and exit code `1`. The selected path-only scan produces two findings
+and zero Python files scanned. PG104's actual length varies with checkout
+location. Very long checkout locations can also cause PG104 in the other
+examples; their documented counts assume ordinary checkout paths below the
+260-unit threshold.
 
 ## Safety note
 

@@ -1,17 +1,20 @@
 # Release procedure
 
-This guide covers the first stable PortabilityGuard release and later releases.
+This guide covers the upcoming PortabilityGuard 0.2.0 release and later releases.
 It does not authorize an individual contributor to publish. A maintainer with
 repository administration access and a PyPI account must complete the external
-configuration and approve each deployment.
+configuration checks and approve each deployment.
 
-Version 0.1.0 is planned for 2026-12-29. Publication to PyPI remains pending.
-Its scope is the public API and the six core rules `PG001` through `PG006`.
-`PG100` through `PG104` are not part of this release.
+Version 0.1.0 has been published. Version 0.2.0 is in preparation and has not
+been published; its final release date is pending maintainer agreement. It
+includes the public scanning API, PG002 improvements and ARCANE filename rules
+PG100–PG104, alongside the original PG001–PG006.
 
-## One-time repository configuration
+## Verify existing repository protection
 
-Create a protected GitHub environment before publishing:
+The release workflow and Trusted Publisher are already configured. Verify the
+protected GitHub environment before each release; these are the settings to
+retain:
 
 1. Open **Settings > Environments > New environment** in the
    `clovisTiemtore/PortabilityGuard` repository.
@@ -50,23 +53,8 @@ official release ref and confirming the new commit has a valid signature.
 
 ## PyPI Trusted Publisher
 
-At the time this guide was prepared, PyPI returned 404 for the normalized
-project name `portabilityguard`; no public project occupied it. A 404 is not a
-reservation. Recheck immediately before configuring or publishing:
-
-```sh
-curl --fail-with-body https://pypi.org/pypi/portabilityguard/json
-```
-
-A successful JSON response means the name is registered. Stop if that project
-is not controlled by the PortabilityGuard maintainers. Do not upload under the
-same name or attempt to replace it. A 404 means only that no public project is
-currently returned; another user can still claim the name before the first
-publication.
-
-Because this is a first release, configure a pending publisher from the PyPI
-account's **Publishing** page at
-<https://pypi.org/manage/account/publishing/>. Enter exactly:
+Use the existing publisher in the project's [Publishing settings](https://pypi.org/manage/project/portabilityguard/settings/publishing/).
+Do not create a new pending publisher. Confirm that its identity still matches:
 
 | PyPI field | Value |
 | --- | --- |
@@ -76,11 +64,9 @@ account's **Publishing** page at
 | Workflow filename | `release.yml` |
 | Environment name | `pypi` |
 
-The pending publisher creates the project on its first successful use and then
-becomes the normal publisher. If the project already exists under maintainer
-control, configure the same publisher from that project's **Publishing**
-settings instead. The owner, repository, workflow filename, and environment
-are exact OIDC identity fields; a mismatch causes publication to fail safely.
+The owner, repository, workflow filename and environment are exact OIDC
+identity fields; a mismatch causes publication to fail safely. If settings have
+changed, maintainers must restore the reviewed configuration before release.
 
 Trusted Publishing creates a short-lived credential for the approved job. Do
 not configure `PYPI_API_TOKEN`, a `.pypirc`, an action `password`, or permanent
@@ -97,15 +83,16 @@ process. Do not tag a feature branch or an unreviewed commit.
    document any compatibility decision explicitly and avoid unannounced API
    breakage.
 2. Set the same version in `pyproject.toml` and the release heading in
-   `CHANGELOG.md`. Confirm that the changelog date matches the planned release
-   date; if the schedule changes, update it through a reviewed pull request
-   before tagging. Keep an `[Unreleased]` section and make README installation
-   instructions conditional on verified PyPI availability.
+   `CHANGELOG.md`. Keep the release date pending until maintainers agree on it;
+   replace the pending heading with the agreed date before tagging. Keep an
+   `[Unreleased]` section and distinguish published installation instructions
+   from upcoming release functionality in the README.
 3. Confirm that the release notes describe only shipped behavior and do not
    claim PyPI publication before it occurs.
-4. Recheck the PyPI name and the pending Trusted Publisher configuration.
+4. Recheck the existing PyPI project, Trusted Publisher and environment protections.
 5. Start from a clean checkout of the latest `main`, install the development
-   extra, and run every release check:
+   extra, and run every release check. Use an empty `dist/` directory; move old
+   artifacts aside before building to avoid mixing versions:
 
    ```sh
    python -m pip install -e ".[dev]"
@@ -115,6 +102,7 @@ process. Do not tag a feature branch or an unreviewed commit.
    python -m pre_commit run --all-files
    python -m build
    python -m twine check --strict dist/*
+   python scripts/validate_package.py
    python scripts/validate_package.py --dist-dir dist/
    git diff --check
    ```
@@ -126,10 +114,18 @@ process. Do not tag a feature branch or an unreviewed commit.
    metadata remain unchanged. The workflow uploads these same files after
    validation. Running `python scripts/validate_package.py` without the option
    retains the standalone behavior of building into a temporary directory.
+   Validation checks exactly eleven catalog rules, both entry points, the public
+   scanning API, PG002 improvements, synthetic filename findings, metadata and
+   zero runtime dependencies. Both artifacts install with `--no-index --no-deps`
+   into separate clean virtual environments outside the repository. Sdist build
+   tools (`setuptools>=77.0.0`, `wheel` and their dependencies) are downloaded to
+   a temporary wheelhouse first; the subsequent isolated build and installation
+   use only that wheelhouse. Thus initial provisioning/building needs network
+   access, while artifact installation does not.
 
-6. Inspect `dist/`. Version 0.1.0 must produce exactly
-   `portabilityguard-0.1.0-py3-none-any.whl` and
-   `portabilityguard-0.1.0.tar.gz`. Do not upload local artifacts manually.
+6. Inspect `dist/`. Version 0.2.0 must produce exactly
+   `portabilityguard-0.2.0-py3-none-any.whl` and
+   `portabilityguard-0.2.0.tar.gz`. Do not upload local artifacts manually.
 7. Obtain the required pull request approval and all protected `main` checks,
    then merge. Re-fetch `main` and confirm the release commit is the reviewed
    commit:
@@ -147,11 +143,11 @@ Create the tag only after the release commit is on `main`. A signed tag is
 preferred when the maintainer has signing configured:
 
 ```sh
-git tag -s v0.1.0 -m "PortabilityGuard 0.1.0"
-git push origin v0.1.0
+git tag -s v0.2.0 -m "PortabilityGuard 0.2.0"
+git push origin v0.2.0
 ```
 
-On GitHub, create a **draft** Release for `v0.1.0`, copy the 0.1.0 changelog
+On GitHub, create a **draft** Release for `v0.2.0`, copy the 0.2.0 changelog
 notes, and verify the target commit. Leave **Set as a pre-release** cleared.
 Draft creation and editing do not publish to PyPI. When every field has been
 reviewed, explicitly choose **Publish release**.
@@ -182,7 +178,7 @@ deployment if any value is unexpected.
 After the workflow succeeds, verify the external state before announcing the
 release:
 
-1. Confirm that <https://pypi.org/project/portabilityguard/0.1.0/> shows the
+1. Confirm that <https://pypi.org/project/portabilityguard/0.2.0/> shows the
    expected description, MIT license, Python requirement, project links, wheel,
    source distribution, hashes, and Trusted Publishing provenance.
 2. Confirm that there are no runtime dependencies and that the wheel is tagged
@@ -193,7 +189,7 @@ release:
    ```sh
    python -m venv portabilityguard-verification
    source portabilityguard-verification/bin/activate
-   python -m pip install --no-cache-dir portabilityguard==0.1.0
+   python -m pip install --no-cache-dir portabilityguard==0.2.0
    portabilityguard --version
    python -m portabilityguard --version
    portabilityguard --list-rules
@@ -203,13 +199,14 @@ release:
    On Windows PowerShell, activate with
    `portabilityguard-verification\Scripts\Activate.ps1`.
 
-4. Confirm both version commands print `portabilityguard 0.1.0` and
-   `--list-rules` lists exactly `PG001` through `PG006`.
+4. Confirm both version commands print `portabilityguard 0.2.0` and
+   `--list-rules` lists exactly eleven rules: `PG001`–`PG006` and `PG100`–`PG104`.
+   Verify `portabilityguard.api.scan_project()` and `scan_source()` as well.
 5. Download each published format independently and inspect the filenames:
 
    ```sh
-   python -m pip download --no-deps --only-binary=:all: portabilityguard==0.1.0
-   python -m pip download --no-deps --no-binary=:all: portabilityguard==0.1.0
+   python -m pip download --no-deps --only-binary=:all: portabilityguard==0.2.0
+   python -m pip download --no-deps --no-binary=:all: portabilityguard==0.2.0
    ```
 
 6. Change the changelog comparison links or release notes only through a new
@@ -217,7 +214,7 @@ release:
 
 PyPI versions and distribution filenames cannot be replaced. If publication
 partially succeeds or a defect is found afterward, do not delete and reuse
-0.1.0. Document the problem, fix it through the normal review process, and
+0.2.0. Document the problem, fix it through the normal review process, and
 publish a new patch version. If a workflow gate fails before publication,
 correct the repository state through a reviewed change and create a valid new
 release; do not bypass the gate or move a public release tag.

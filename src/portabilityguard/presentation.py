@@ -178,8 +178,8 @@ def format_diagnostic(diagnostic: Diagnostic, *, color: bool) -> str:
     Notes
     -----
     Unknown rule identifiers use ``Diagnostic.message`` as their title and
-    retain all optional model fields. This keeps the renderer compatible with
-    future path-based rules such as PG100 through PG104.
+    retain all optional model fields. Known path rules also display the
+    detector message so lengths, thresholds and other details remain visible.
     """
     rule_id = escape_cli_text(diagnostic.rule_id)
     paths = tuple(escape_cli_text(path) for path in diagnostic.paths)
@@ -197,6 +197,13 @@ def format_diagnostic(diagnostic: Diagnostic, *, color: bool) -> str:
         lines = [f"{styled_rule_id}  line {diagnostic.line_number}"]
 
     lines.append(f"       {_style(title, _BOLD, color)}")
+
+    if (
+        diagnostic.line_number is None
+        and definition is not None
+        and diagnostic.message != definition.description
+    ):
+        lines.append(f"       {escape_cli_text(diagnostic.message)}")
 
     if diagnostic.line_number is None and paths:
         lines.append("       Paths:")

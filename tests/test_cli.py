@@ -366,6 +366,11 @@ def test_list_rules_does_not_require_or_scan_a_target(capsys, monkeypatch):
         "  PG004  Platform-specific command\n"
         "  PG005  Case-insensitive path collision\n"
         "  PG006  Platform-specific OS API call\n"
+        "  PG100  Reserved Windows device name\n"
+        "  PG101  Invalid filename character\n"
+        "  PG102  Trailing space or period\n"
+        "  PG103  Excessive file or directory component length\n"
+        "  PG104  Excessive full path length\n"
     )
     assert captured.err == ""
 
