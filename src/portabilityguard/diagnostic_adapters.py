@@ -2,14 +2,36 @@
 
 from collections.abc import Iterable
 from os import PathLike, fspath
+from pathlib import Path
 
 from portabilityguard.case_collision_detector import find_case_insensitive_collisions
 from portabilityguard.command_detector import find_platform_specific_commands
 from portabilityguard.diagnostics import Diagnostic, RuleId
 from portabilityguard.encoding_detector import find_missing_encodings
 from portabilityguard.env_detector import find_platform_specific_env_vars
+from portabilityguard.non_portable_path_detector import diagnose_non_portable_paths
 from portabilityguard.os_detector import find_platform_specific_os_calls
 from portabilityguard.path_detector import find_absolute_paths
+
+
+def diagnose_project_paths(
+    paths: Iterable[str], base_directory: Path | None
+) -> list[Diagnostic]:
+    """Run the contributed filename detector with project scan context.
+
+    Parameters
+    ----------
+    paths : iterable of str
+        Filtered relative file and directory inventory.
+    base_directory : pathlib.Path or None
+        Absolute scan directory, or the parent of a single-file target.
+
+    Returns
+    -------
+    list of Diagnostic
+        Original PG100 through PG104 findings, without conversion or filtering.
+    """
+    return diagnose_non_portable_paths(paths, base_directory=base_directory)
 
 
 def diagnose_absolute_paths(

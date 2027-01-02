@@ -7,14 +7,38 @@ from portabilityguard.rules import RULES, RULES_BY_ID, RuleDefinition
 
 
 def test_catalog_contains_each_core_rule_once_in_stable_order() -> None:
-    assert tuple(rule.rule_id for rule in RULES) == tuple(rule.value for rule in RuleId)
-    assert tuple(RULES_BY_ID) == tuple(rule.value for rule in RuleId)
+    assert tuple(rule.rule_id for rule in RULES) == (
+        *tuple(rule.value for rule in RuleId),
+        "PG100",
+        "PG101",
+        "PG102",
+        "PG103",
+        "PG104",
+    )
+    assert tuple(RULES_BY_ID) == (
+        *tuple(rule.value for rule in RuleId),
+        "PG100",
+        "PG101",
+        "PG102",
+        "PG103",
+        "PG104",
+    )
     assert len(RULES_BY_ID) == len(RULES)
 
 
 def test_catalog_definitions_have_one_adapter_and_a_description() -> None:
     for rule in RULES:
-        assert bool(rule.source_adapter) ^ bool(rule.path_adapter)
+        assert (
+            sum(
+                adapter is not None
+                for adapter in (
+                    rule.source_adapter,
+                    rule.path_adapter,
+                    rule.project_adapter,
+                )
+            )
+            == 1
+        )
         assert rule.description
 
 
@@ -45,4 +69,15 @@ def test_rule_definition_requires_exactly_one_adapter(
             description="Invalid rule",
             source_adapter=source_adapter,
             path_adapter=path_adapter,
+        )
+
+
+@pytest.mark.parametrize("other", ["source_adapter", "path_adapter"])
+def test_project_adapter_cannot_be_combined_with_another_strategy(other):
+    with pytest.raises(ValueError, match="exactly one adapter"):
+        RuleDefinition(
+            "PG900",
+            "Ambiguous",
+            project_adapter=lambda paths, base: [],
+            **{other: lambda *args: []},
         )

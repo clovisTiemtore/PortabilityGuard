@@ -13,11 +13,13 @@ from portabilityguard.diagnostic_adapters import (
     diagnose_platform_specific_commands,
     diagnose_platform_specific_env_vars,
     diagnose_platform_specific_os_calls,
+    diagnose_project_paths,
 )
 from portabilityguard.diagnostics import Diagnostic, RuleId
 
 SourceAdapter = Callable[[str, Path | str], list[Diagnostic]]
 PathAdapter = Callable[[Iterable[str]], list[Diagnostic]]
+ProjectAdapter = Callable[[Iterable[str], Path | None], list[Diagnostic]]
 
 
 @dataclass(frozen=True)
@@ -35,21 +37,35 @@ class RuleDefinition:
         Adapter that analyzes one Python source file.
     path_adapter : callable or None, optional
         Adapter that analyzes the collected relative path inventory.
+    project_adapter : callable or None, optional
+        Adapter receiving the inventory and absolute base directory. Rules
+        sharing this adapter execute it once and select findings by rule ID.
 
     Raises
     ------
     ValueError
-        If the definition has neither adapter or has both adapter kinds.
+        If the definition does not have exactly one adapter kind.
     """
 
     rule_id: str
     description: str
     source_adapter: SourceAdapter | None = None
     path_adapter: PathAdapter | None = None
+    project_adapter: ProjectAdapter | None = None
 
     def __post_init__(self) -> None:
         """Validate that the rule has exactly one execution strategy."""
-        if (self.source_adapter is None) == (self.path_adapter is None):
+        if (
+            sum(
+                adapter is not None
+                for adapter in (
+                    self.source_adapter,
+                    self.path_adapter,
+                    self.project_adapter,
+                )
+            )
+            != 1
+        ):
             raise ValueError("A rule must define exactly one adapter.")
 
 
@@ -83,6 +99,31 @@ RULES: Final[tuple[RuleDefinition, ...]] = (
         rule_id=RuleId.PLATFORM_OS_API.value,
         description="Platform-specific OS API call",
         source_adapter=diagnose_platform_specific_os_calls,
+    ),
+    RuleDefinition(
+        rule_id="PG100",
+        description="Reserved Windows device name",
+        project_adapter=diagnose_project_paths,
+    ),
+    RuleDefinition(
+        rule_id="PG101",
+        description="Invalid filename character",
+        project_adapter=diagnose_project_paths,
+    ),
+    RuleDefinition(
+        rule_id="PG102",
+        description="Trailing space or period",
+        project_adapter=diagnose_project_paths,
+    ),
+    RuleDefinition(
+        rule_id="PG103",
+        description="Excessive file or directory component length",
+        project_adapter=diagnose_project_paths,
+    ),
+    RuleDefinition(
+        rule_id="PG104",
+        description="Excessive full path length",
+        project_adapter=diagnose_project_paths,
     ),
 )
 

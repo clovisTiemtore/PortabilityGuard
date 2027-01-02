@@ -6,7 +6,7 @@ from portabilityguard.configuration import (
     ConfigurationError,
     build_scan_configuration,
 )
-from portabilityguard.diagnostics import RuleId
+from portabilityguard.rules import RULES
 
 
 def _rule_ids(configuration) -> tuple[str, ...]:
@@ -16,7 +16,7 @@ def _rule_ids(configuration) -> tuple[str, ...]:
 def test_configuration_enables_every_rule_by_default() -> None:
     configuration = build_scan_configuration()
 
-    assert _rule_ids(configuration) == tuple(rule.value for rule in RuleId)
+    assert _rule_ids(configuration) == tuple(rule.rule_id for rule in RULES)
     assert configuration.excluded_paths == ()
 
 
@@ -37,7 +37,7 @@ def test_ignore_has_priority_over_select() -> None:
 
 def test_ignoring_every_rule_keeps_configuration_empty() -> None:
     configuration = build_scan_configuration(
-        ignore=",".join(rule.value for rule in RuleId)
+        ignore=",".join(rule.rule_id for rule in RULES)
     )
 
     assert configuration.rules == ()

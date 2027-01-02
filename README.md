@@ -9,8 +9,9 @@ differently on Windows, Linux, and macOS. It inspects Python's abstract syntax
 tree (AST) without executing the analyzed code. The project was developed as
 part of an open-source development course at ENSISA.
 
-PortabilityGuard 0.1.0 supports Python 3.10, 3.11, and 3.12. Its first PyPI
-release is planned for 2026-12-29; publication remains pending.
+PortabilityGuard supports Python 3.10, 3.11, and 3.12 with zero runtime
+dependencies. Version 0.1.0 is published. This branch prepares version 0.2.0;
+its release date is pending maintainer agreement and it is not yet published.
 
 ## Features
 
@@ -27,7 +28,7 @@ release is planned for 2026-12-29; publication remains pending.
   collide on case-insensitive filesystems.
 - `find_non_portable_paths(paths)` reports relative paths with names that are
   not valid on every operating system, as `Diagnostic` objects.
-- The command-line scanner runs all six rules against one Python file or a
+- The command-line scanner runs all eleven rules against one Python file or a
   complete project without executing the analyzed code.
 - The installable `portabilityguard` command presents structured diagnostics,
   suggested resolutions, terminal-aware colors, and exact scan counters.
@@ -50,9 +51,8 @@ python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 ```
 
-Once version 0.1.0 and both distribution files are available on
-[PyPI](https://pypi.org/project/portabilityguard/), install it in the active
-environment:
+Install the published 0.1.0 release from
+[PyPI](https://pypi.org/project/portabilityguard/0.1.0/) in the active environment:
 
 ```sh
 python -m pip install portabilityguard==0.1.0
@@ -63,11 +63,10 @@ python -m portabilityguard --version
 The installation provides the `portabilityguard` command. Module-based
 execution with `python -m portabilityguard` remains available.
 
-Until PyPI publication is verified, install from the repository instead:
+To use the upcoming 0.2.0 functionality, install from a checkout containing
+these changes:
 
 ```sh
-git clone https://github.com/clovisTiemtore/PortabilityGuard.git
-cd PortabilityGuard
 python -m pip install .
 ```
 
@@ -128,12 +127,24 @@ The source adapters take source text and a file path label, and propagate
 path strings. The adapters work with caller-supplied data, so a scanner can
 handle file discovery, reading, and errors separately.
 
-`PG100`–`PG104` are the filename rules agreed in
+`PG100`–`PG104` are the ARCANE filename rules from
 [issue #25](https://github.com/clovisTiemtore/PortabilityGuard/issues/25).
-They are available through `find_non_portable_paths()`, described below, and
-are not run by the command-line scanner yet. The model accepts rule
-identifiers as strings so an external detector can construct a diagnostic
-using the original path and the affected component as `subject`.
+They run automatically in project scans and remain available through
+`find_non_portable_paths()` and `diagnose_non_portable_paths()`. Their rule IDs
+are strings; the original six-member `RuleId` enum remains unchanged.
+
+### Project and in-memory scanning API
+
+```python
+from portabilityguard.api import scan_project, scan_source
+
+project = scan_project(".", select="PG100,PG104", exclude="generated")
+source = scan_source('open("notes.txt")', file_path="notebook://session/cell-1")
+```
+
+Both return structured `ScanResult` objects without printing. In-memory scans
+skip PG005 and PG100–PG104 because they have no path inventory. See the
+[API guide](docs/api.md) for options, errors, exact labels and scan counts.
 
 ### Hard-coded absolute paths
 
@@ -340,6 +351,9 @@ portabilityguard --help
 portabilityguard --version
 portabilityguard --no-color ./my_project
 portabilityguard --list-rules
+portabilityguard . --select PG100,PG104
+portabilityguard . --ignore PG101
+portabilityguard . --exclude generated
 portabilityguard --select PG001,PG002 --ignore PG002 ./my_project
 portabilityguard --exclude build,dist,generated/api ./my_project
 portabilityguard --format json ./my_project
@@ -367,20 +381,24 @@ Summary
   Analysis errors:       0
 ```
 
-The unified scanner runs `PG001` through `PG006`. Source-based rules analyze
-every discovered Python file. For `PG005`, directory scans also collect the
-relative paths of directories and non-Python files, so project-name collisions
-are detected independently of the host filesystem's case sensitivity. A PG005
-finding is displayed as one diagnostic containing every relative path in the
-collision group.
+The unified scanner runs `PG001`–`PG006` and `PG100`–`PG104`.
+Source rules analyze Python files. PG005 and the five ARCANE rules analyze the
+filtered relative inventory of files and directories, including non-Python
+files. PG005 groups conflicting paths into one diagnostic. Filename findings
+retain each original relative path and affected component, without a line
+number. Several rules may report the same path.
 
-Use `--list-rules` to display the ordered identifiers and descriptions without
-providing a scan target. The rule catalog is also the single source used by
-the scanner and text presentation. Its definitions accept string identifiers
-and source- or path-based adapters so the `PG100`–`PG104` rules can be added
-to the scanner later. They exist in the Python API but are not enabled in the
-command-line scanner yet. Rule listing is text-only, so combining `--list-rules` with
-`--format json` is rejected.
+For PG104 the scanner supplies the absolute scan directory, or the parent of a
+single-file target. Full-path length is an estimate depending on this base and
+Windows long-path support; moving the project can change findings. Actual
+lengths and thresholds appear in both text and JSON output. Default thresholds
+remain 255 and 260 UTF-16 code units. Use the low-level detector API above to
+customize thresholds.
+
+`--list-rules` displays exactly eleven ordered identifiers and descriptions
+without scanning a target. Rule listing is text-only; combining it with
+`--format json` is rejected. All five ARCANE rules share one detector execution
+per scan. See [the integration architecture](docs/architecture.md).
 
 `--select` accepts a comma-separated list and enables only those rules. When it
 is omitted, all current catalog rules are selected. `--ignore` is applied after
@@ -404,7 +422,7 @@ Absolute paths, `.` and parent traversal with `..` are rejected. Additional
 Windows drive-qualified values such as `C:\build` and `C:build` are also
 rejected because they are not target-relative. Additional exclusions are
 applied before recursion, Python-file discovery, and the relative path
-inventory, so excluded paths cannot produce PG005 findings. The four default
+inventory, so excluded paths cannot produce PG005 or PG100–PG104 findings. The four default
 exclusions remain directory-only and are always active.
 
 In the default `--format text` mode, diagnostics are printed to standard output
@@ -422,7 +440,7 @@ symbolic links, special files, and paths that disappear before they can be
 selected are not counted. `Portability issues` counts diagnostics, so one
 PG005 collision group counts as one issue. `Analysis errors` counts recoverable
 discovery and source-analysis errors. When no source-based rule is enabled —
-including a PG005-only scan or a scan with every rule ignored — Python sources
+including scans selecting only PG005 or PG100–PG104, or ignoring every rule — Python sources
 are not read and `Python files scanned` is `0`.
 
 With `--format json`, stdout contains exactly one JSON document and stderr
@@ -491,7 +509,9 @@ python examples/run_demo.py
 
 The runner scans both projects without importing or executing their source.
 It also demonstrates `PG005` with a synthetic path inventory containing the
-strings `README.md` and `readme.md`. No two case-colliding files are created or
+strings `README.md` and `readme.md`, and PG100–PG104 using synthetic reserved,
+invalid, trailing-character and excessive-length names. No forbidden or
+case-colliding files are created or
 committed, so the demonstration behaves identically on case-sensitive and
 case-insensitive filesystems. Expected diagnostics, counters, exit codes, and
 individual commands are documented in the
@@ -534,12 +554,14 @@ The script builds one wheel and one source distribution, runs `twine check
 --strict`, inspects package discovery, metadata, licensing, the console entry
 point, and the absence of runtime dependencies, and installs each artifact in
 its own temporary virtual environment. From temporary directories outside the
-repository it invokes both CLI entry points and verifies `PG001` through
-`PG006`, text and JSON output, exit codes 0, 1, and 2, rule selection,
-exclusions, and the public API. The wheel installation is offline. Installing
-the source distribution may contact the package index for the isolated
-setuptools build requirement. All temporary artifacts and environments are
-removed when validation finishes.
+repository it invokes both CLI entry points and verifies all eleven rules,
+text and JSON output, exit codes 0, 1, and 2, rule selection, exclusions, and
+the public scanning API. Both artifact installations are offline. Sdist build
+tools are first downloaded to a temporary wheelhouse; the isolated build uses
+only that local wheelhouse. Initial builds and tool provisioning require index
+access. All temporary artifacts and environments are removed on completion.
+Use `python scripts/validate_package.py --dist-dir dist` to validate existing
+artifacts without rebuilding or modifying them.
 
 ## Release process
 
@@ -562,3 +584,19 @@ pull request, and review workflow.
 ## License
 
 PortabilityGuard is distributed under the [MIT License](LICENSE).
+
+## ARCANE contributors
+
+The filename detector was contributed by the ARCANE team in
+[PR #51](https://github.com/clovisTiemtore/PortabilityGuard/pull/51):
+
+- [Emilie-Th](https://github.com/Emilie-Th): reserved device names, trailing
+  spaces and periods, and contribution integration.
+- [Jlos75](https://github.com/Jlos75) (Jean): invalid filename characters and
+  component/full-path length checks.
+- [Davy-37](https://github.com/Davy-37) (Davy Nziengui): path processing,
+  detector orchestration and public diagnostic API.
+
+These identities were verified against the merged GitHub commit authors
+(`024bd6f`, `82d0dce`, `89d2384`) and existing contribution history. Integration
+retains their implementation, APIs and Git history.

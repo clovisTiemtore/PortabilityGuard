@@ -250,5 +250,38 @@ def test_documented_demonstration_is_reproducible(tmp_path: Path) -> None:
     assert "=== problematic project ===" in result.stdout
     assert "=== portable project ===" in result.stdout
     assert "=== synthetic PG005 collision ===" in result.stdout
+    assert "=== synthetic ARCANE filenames ===" in result.stdout
+    for number in range(100, 105):
+        assert f"PG{number}" in result.stdout
     assert "All demonstration results matched their expectations." in result.stdout
     assert result.stderr == ""
+
+
+@pytest.mark.parametrize("rule_id", [f"PG{number}" for number in range(100, 105)])
+def test_arcane_demo_selection_and_json(tmp_path, rule_id):
+    command = (
+        sys.executable,
+        str(REPOSITORY_ROOT / "examples" / "arcane_synthetic_demo.py"),
+    )
+    first = _run_cli(command, "--select", rule_id, "--format", "json", cwd=tmp_path)
+    second = _run_cli(command, "--select", rule_id, "--format", "json", cwd=tmp_path)
+    assert first.returncode == second.returncode == 1
+    assert first.stdout == second.stdout
+    payload = json.loads(first.stdout)
+    assert {item["rule_id"] for item in payload["diagnostics"]} == {rule_id}
+    assert payload["files_scanned"] == 0
+    assert payload["errors"] == []
+    assert first.stderr == second.stderr == ""
+
+
+@pytest.mark.parametrize("entry_point", ["console_command", "module_command"])
+def test_entry_points_list_all_eleven_rules(tmp_path, request, entry_point):
+    result = _run_cli(
+        request.getfixturevalue(entry_point), "--list-rules", cwd=tmp_path
+    )
+    assert result.returncode == 0 and result.stderr == ""
+    identifiers = [line.split()[0] for line in result.stdout.splitlines()[1:]]
+    assert identifiers == [
+        *(f"PG00{number}" for number in range(1, 7)),
+        *(f"PG{number}" for number in range(100, 105)),
+    ]

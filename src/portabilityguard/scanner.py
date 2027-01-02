@@ -10,7 +10,7 @@ from typing import TextIO, TypeVar
 
 from portabilityguard.configuration import ScanConfiguration
 from portabilityguard.diagnostics import Diagnostic
-from portabilityguard.rules import RULES, RuleDefinition
+from portabilityguard.rules import RULES, ProjectAdapter, RuleDefinition
 
 _EXCLUDED_DIRECTORIES = frozenset({".git", ".venv", "venv", "__pycache__"})
 
@@ -61,7 +61,7 @@ class ScanResult:
     Parameters
     ----------
     diagnostics : tuple of Diagnostic
-        Deterministically ordered findings from the six core rules.
+        Deterministically ordered findings from the enabled rules.
     errors : tuple of ScanError
         Deterministically ordered discovery and source-analysis errors.
     files_scanned : int, optional
@@ -334,7 +334,7 @@ def scan_target(
     source_opener : callable or None, optional
         Source opener forwarded to :func:`read_python_source`.
     configuration : ScanConfiguration or None, optional
-        Active rules and additional exclusions. All six core rules run with
+        Active rules and additional exclusions. All eleven rules run with
         the historical discovery behavior when omitted.
 
     Returns
@@ -352,17 +352,20 @@ def scan_target(
     Source errors affect only their file. Path-collision analysis still runs
     over the available project inventory when another analysis fails.
     """
+    target = Path(target)
     discovery = discover_paths(
         target,
         walk=walk,
         excluded_paths=configuration.excluded_paths if configuration else (),
     )
+    base_directory = (target.parent if target.is_file() else target).absolute()
     return _scan_sources(
         discovery.python_files,
         lambda path: read_python_source(path, source_opener=source_opener),
         configuration,
         relative_paths=discovery.relative_paths,
         discovery_errors=discovery.errors,
+        base_directory=base_directory,
     )
 
 
@@ -373,6 +376,7 @@ def _scan_sources(
     *,
     relative_paths: tuple[str, ...] | None = None,
     discovery_errors: tuple[ScanError, ...] = (),
+    base_directory: Path | None = None,
 ) -> ScanResult:
     """Analyze sources and run path rules only when an inventory is available."""
     active_configuration = configuration or ScanConfiguration()
@@ -397,9 +401,20 @@ def _scan_sources(
             errors.append(ScanError(path, str(error)))
 
     if relative_paths is not None:
+        project_adapters: dict[ProjectAdapter, set[str]] = {}
         for rule in active_configuration.rules:
             if rule.path_adapter is not None:
                 diagnostics.extend(rule.path_adapter(relative_paths))
+            if rule.project_adapter is not None:
+                project_adapters.setdefault(rule.project_adapter, set()).add(
+                    rule.rule_id
+                )
+        for adapter, rule_ids in project_adapters.items():
+            diagnostics.extend(
+                finding
+                for finding in adapter(relative_paths, base_directory)
+                if finding.rule_id in rule_ids
+            )
 
     return ScanResult(
         diagnostics=sort_diagnostics(diagnostics),

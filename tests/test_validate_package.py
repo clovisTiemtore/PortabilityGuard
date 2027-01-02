@@ -11,8 +11,8 @@ from scripts import validate_package
 def _existing_artifacts(directory):
     """Create a wheel and source distribution with expected release filenames."""
     directory.mkdir()
-    wheel = directory / "portabilityguard-0.1.0-py3-none-any.whl"
-    sdist = directory / "portabilityguard-0.1.0.tar.gz"
+    wheel = directory / "portabilityguard-0.2.0-py3-none-any.whl"
+    sdist = directory / "portabilityguard-0.2.0.tar.gz"
     wheel.write_bytes(b"wheel artifact")
     sdist.write_bytes(b"source artifact")
     return wheel, sdist
@@ -111,3 +111,34 @@ def test_dist_dir_detects_artifact_changes_during_validation(monkeypatch, tmp_pa
 
     with pytest.raises(RuntimeError, match="changed during validation"):
         validate_package.main(["--dist-dir", str(distribution_directory)])
+
+
+@pytest.mark.parametrize("label,suffix", [("wheel", ".whl"), ("sdist", ".tar.gz")])
+def test_artifact_installations_are_offline_and_sdist_build_is_isolated(
+    monkeypatch, tmp_path, label, suffix
+):
+    commands = []
+    monkeypatch.setattr(validate_package.venv.EnvBuilder, "create", lambda *a: None)
+    monkeypatch.setattr(
+        validate_package, "_validate_installed_package", lambda *a, **k: None
+    )
+    monkeypatch.setattr(
+        validate_package, "_run", lambda command, **k: commands.append(command)
+    )
+    artifact = tmp_path / ("portabilityguard-0.2.0" + suffix)
+    validate_package._install_and_validate(
+        artifact, temporary_root=tmp_path, label=label
+    )
+    install = commands[-1]
+    assert install[1:4] == ["-m", "pip", "install"]
+    assert "--no-index" in install and "--no-deps" in install
+    assert "--no-build-isolation" not in install
+    assert install[-1] == str(artifact)
+    if label == "sdist":
+        assert len(commands) == 2
+        assert commands[0][1:4] == ["-m", "pip", "download"]
+        wheelhouse = str(tmp_path / "build-wheelhouse")
+        assert commands[0][commands[0].index("--dest") + 1] == wheelhouse
+        assert install[install.index("--find-links") + 1] == wheelhouse
+    else:
+        assert len(commands) == 1
