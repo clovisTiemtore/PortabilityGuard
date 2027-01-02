@@ -769,3 +769,21 @@ def test_module_import_does_not_run_cli(monkeypatch):
         "portabilityguard.__main__",
         run_name="portabilityguard_test",
     )
+
+
+def test_json_reports_io_and_path_encoding_findings(tmp_path, capsys):
+    """Export expanded PG002 findings through the scanner and CLI."""
+    target = tmp_path / "example.py"
+    target.write_text(
+        'import io\nfrom pathlib import Path\nio.open("a")\nPath("b").open()\n',
+        encoding="utf-8",
+    )
+
+    assert cli.main(["--format", "json", "--select", "PG002", str(target)]) == 1
+    report = json.loads(capsys.readouterr().out)
+    assert [
+        (item["rule_id"], item["line_number"]) for item in report["diagnostics"]
+    ] == [
+        ("PG002", 3),
+        ("PG002", 4),
+    ]
